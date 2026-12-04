@@ -333,6 +333,26 @@
             border-radius: 12px;
         }
 
+        /* 状态后面追加的“订单异常”红色徽标 */
+        .focus-status-row {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+            .focus-abnormal-badge {
+                display: inline-block;
+                background: #D32F2F;
+                color: #fff;
+                font-size: 16px;
+                font-weight: 800;
+                padding: 5px 16px;
+                border-radius: 10px;
+                margin-top: 10px;
+            }
+
         .focus-sub {
             font-size: 15px;
             color: #7F8C8D;
@@ -446,7 +466,10 @@
         <div class="focus-card">
             <div class="focus-label">您的订单</div>
             <div><span class="focus-id" id="focus-id"></span></div>
-            <div id="focus-status" class="focus-status">—</div>
+            <div class="focus-status-row">
+                <div id="focus-status" class="focus-status">—</div>
+                <span id="focus-abnormal-badge" class="focus-abnormal-badge" style="display:none;">⚠️ 订单异常</span>
+            </div>
             <div class="focus-sub" id="focus-sub"></div>
         </div>
     </div>
@@ -522,14 +545,8 @@
             card.className = 'order-card';
             card.classList.add(`status-${order.status}`);
 
-            if (order.is_abnormal) {
-                card.classList.add('is-abnormal');
-                // 异常 → 加悬停气泡展示异常信息
-                const tip = document.createElement('div');
-                tip.className = 'order-tip';
-                tip.textContent = order.abnormal_description || DEFAULT_ABNORMAL_MSG;
-                card.appendChild(tip);
-            } else if (order.is_urgent) card.classList.add('is-urgent');
+            if (order.is_abnormal) card.classList.add('is-abnormal');
+            else if (order.is_urgent) card.classList.add('is-urgent');
 
             // 命中 URL 里的重点关注订单 → 该卡片加粗高亮边框
             if (FOCUS_ORDER_ID && String(order.id) === FOCUS_ORDER_ID) {
@@ -544,6 +561,15 @@
                         <div class="order-type">${typeText}</div>
                         <div class="order-status">${statusText}</div>
                     `;
+
+            // 异常 → 悬停气泡。注意必须在 innerHTML 之后追加，否则会被 innerHTML 清掉
+            if (order.is_abnormal) {
+                const tip = document.createElement('div');
+                tip.className = 'order-tip';
+                tip.textContent = order.abnormal_description || DEFAULT_ABNORMAL_MSG;
+                card.appendChild(tip);
+            }
+
             return card;
         }
 
@@ -584,6 +610,7 @@
             const area = document.getElementById('focus-area');
             const idEl = document.getElementById('focus-id');
             const statusEl = document.getElementById('focus-status');
+            const abnormalBadgeEl = document.getElementById('focus-abnormal-badge');
             const subEl = document.getElementById('focus-sub');
 
             // 未传参 → 不显示焦点框
@@ -599,6 +626,7 @@
             statusEl.className = 'focus-status';
             statusEl.style.backgroundColor = '';
             statusEl.style.color = '';
+            if (abnormalBadgeEl) abnormalBadgeEl.style.display = 'none';
 
             if (!order) {
                 idEl.textContent = '订单 ' + FOCUS_ORDER_ID + '（查找中）';
@@ -611,6 +639,17 @@
             idEl.textContent = '订单 ' + FOCUS_ORDER_ID;
             statusEl.classList.add('status-' + order.status);
             statusEl.textContent = statusText;
+
+            // 异常订单：状态后追加红色“订单异常”徽标，并给出描述详情
+            if (abnormalBadgeEl) {
+                if (order.is_abnormal) {
+                    abnormalBadgeEl.style.display = 'inline-block';
+                    abnormalBadgeEl.textContent = '⚠️ 订单异常';
+                    abnormalBadgeEl.title = order.abnormal_description || DEFAULT_ABNORMAL_MSG;
+                } else {
+                    abnormalBadgeEl.style.display = 'none';
+                }
+            }
 
             const parts = [order.type === 'delivery' ? '配送单' : '自取单'];
             if (order.is_urgent) parts.push('⚡ 加急');
