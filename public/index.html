@@ -402,12 +402,12 @@
                 border-bottom-color: rgba(33, 33, 33, 0.95);
             }
 
-        /* 异常卡片悬停：放大 + overflow 放开 + 显示气泡 */
-        .order-card.is-abnormal:hover {
+        /* 悬停时放开 overflow，让任意有气泡的卡片都能展示气泡 */
+        .order-card:hover {
             overflow: visible;
         }
 
-            .order-card.is-abnormal:hover .order-tip {
+            .order-card:hover .order-tip {
                 opacity: 1;
                 visibility: visible;
             }
@@ -562,11 +562,17 @@
                         <div class="order-status">${statusText}</div>
                     `;
 
-            // 异常 → 悬停气泡。注意必须在 innerHTML 之后追加，否则会被 innerHTML 清掉
+            // 悬停气泡的逻辑：异常信息 优先于 “不是您的订单”；关注单本身不弹
+            let tipText = null;
             if (order.is_abnormal) {
+                tipText = order.abnormal_description || DEFAULT_ABNORMAL_MSG;
+            } else if (FOCUS_ORDER_ID && String(order.id) !== FOCUS_ORDER_ID) {
+                tipText = '不是您的订单';
+            }
+            if (tipText) {
                 const tip = document.createElement('div');
                 tip.className = 'order-tip';
-                tip.textContent = order.abnormal_description || DEFAULT_ABNORMAL_MSG;
+                tip.textContent = tipText;
                 card.appendChild(tip);
             }
 
