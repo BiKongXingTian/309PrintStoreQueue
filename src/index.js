@@ -9,6 +9,9 @@
 
 const VALID_STATUSES = ['waiting', 'pending_delivery', 'ready_pickup', 'delivered'];
 
+// 标记异常但未提供 description 时的默认提示
+const DEFAULT_ABNORMAL_MSG = '订单出现异常，请联系店主。';
+
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
@@ -57,6 +60,7 @@ function toOrder(row) {
     status: row.status,
     is_urgent: row.is_urgent === 1,
     is_abnormal: row.is_abnormal === 1,
+    abnormal_description: row.abnormal_description || '',
     created_at: row.created_at,
   };
 }
@@ -86,7 +90,7 @@ function requireAdmin(request, env) {
 
 async function listOrders(env) {
   const { results } = await env.DB.prepare(
-    'SELECT id, type, status, is_urgent, is_abnormal, created_at FROM orders ORDER BY created_at, id',
+    'SELECT id, type, status, is_urgent, is_abnormal, abnormal_description, created_at FROM orders ORDER BY created_at, id',
   ).all();
   return json((results || []).map(toOrder));
 }
@@ -111,8 +115,8 @@ async function createOrder(request, env) {
 
   try {
     await env.DB.prepare(
-      `INSERT INTO orders (id, type, status, is_urgent, is_abnormal, created_at)
-       VALUES (?, ?, 'waiting', ?, 0, ?)`,
+      `INSERT INTO orders (id, type, status, is_urgent, is_abnormal, abnormal_description, created_at)
+       VALUES (?, ?, 'waiting', ?, 0, '', ?)`,
     )
       .bind(id, type, isUrgent, createdAt)
       .run();
@@ -131,6 +135,7 @@ async function createOrder(request, env) {
       status: 'waiting',
       is_urgent: !!isUrgent,
       is_abnormal: false,
+      abnormal_description: '',
       created_at: createdAt,
     },
     201,
@@ -139,7 +144,7 @@ async function createOrder(request, env) {
 
 async function getOrder(env, id) {
   return env.DB.prepare(
-    'SELECT id, type, status, is_urgent, is_abnormal, created_at FROM orders WHERE id = ?',
+    'SELECT id, type, status, is_urgent, is_abnormal, abnormal_description, created_at FROM orders WHERE id = ?',
   )
     .bind(id)
     .first();
@@ -176,8 +181,26 @@ async function updateFlag(request, env, id, field) {
     return json({ error: '请求体必须是合法 JSON' }, 400);
   }
 
-  const value = body[field] ? 1 : 0;
-  const result = await env.DB.prepare(`UPDATE orders SET ${field} = ? WHERE id = ?`).bind(value, id).run();
+  let result;
+  if (field === 'is_abnormal') {
+    // 异常：可带 description，缺省用默认文案；取消异常时清空描述
+    const value = body.is_abnormal ? 1 : 0;
+    const desc =
+      value === 1
+        ? typeof body.description === 'string' && body.description.trim()
+          ? body.description.trim()
+          : DEFAULT_ABNORMAL_MSG
+        : '';
+    result = await env.DB
+      .prepare('UPDATE orders SET is_abnormal = ?, abnormal_description = ? WHERE id = ?')
+      .bind(value, desc, id)
+      .run();
+  } else {
+    // 加急：仅布尔开关
+    const value = body[field] ? 1 : 0;
+    result = await env.DB.prepare(`UPDATE orders SET ${field} = ? WHERE id = ?`).bind(value, id).run();
+  }
+
   if (result.meta.changes === 0) {
     return json({ error: '订单不存在' }, 404);
   }

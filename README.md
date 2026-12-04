@@ -41,7 +41,7 @@ PrintQueue/
 | POST | `/api/orders` | 是 | 新建订单，body `{id, type, is_urgent}` |
 | PUT | `/api/orders/:id/status` | 是 | 改状态，body `{status}` |
 | PUT | `/api/orders/:id/urgent` | 是 | 设/取消加急，body `{is_urgent}` |
-| PUT | `/api/orders/:id/abnormal` | 是 | 设/取消异常，body `{is_abnormal}` |
+| PUT | `/api/orders/:id/abnormal` | 是 | 设/取消异常，body `{is_abnormal}`，可加 `{description}` 自定义异常说明（缺省为"订单出现异常，请联系店主。"） |
 | DELETE | `/api/orders/:id` | 是 | 销毁订单 |
 | GET | `/api/settings` | 否 | 营业状态与公告 |
 | PUT | `/api/settings` | 是 | 改营业状态与公告 |
@@ -59,9 +59,9 @@ URL 带上 `?order=单号`（也兼容 `?id=单号`），页面顶部会放大�
 https://queue.print309.store/?order=101
 ```
 
-- 订单存在 → 顶部大字号显示「订单 101 + 状态（排队中/待配送/待取件/已送出）」，并标注自取/配送、加急、异常。
+- 订单存在 → 顶部大字号显示「订单 101 + 状态（排队中/待配送/待取件/已送出）」，并标注自取/配送、加急、异常；同时**下方卡片池里对应那张卡片会加上深橙色粗边框**高亮，方便在队列里一眼找到。加急/异常不受影响。
 - 订单暂不存在（例如刚下单还没从前端录入）→ 显示"查找中"，每 15 秒自动重试，一录入就自动出现。
-- 不带参数打开 → 和原来一样，只显示三个池子，不出现焦点框。
+- 不带参数打开 → 和原来一样，只显示三个池子，不出现焦点框，也没有高亮卡片。
 
 > 注意：这个链接是**只读**的，顾客只能看状态，无法改订单。
 
@@ -155,6 +155,13 @@ npm run db:init:local
 ```powershell
 npm run db:init:remote
 ```
+
+> **升级提示（重要）**：4.0 版本新增了 `orders.abnormal_description` 列。全新部署直接 `db:init:*` 即可（`schema.sql` 已含该列）；**已有数据库**需要先执行一次迁移再部署新代码：
+>
+> ```powershell
+> npx wrangler d1 execute printqueue --remote --file ./migrations/001_add_abnormal_description.sql
+> ```
+> （本仓库已为你的线上库执行过这一步。）
 
 `schema.sql` 用的是 `CREATE TABLE IF NOT EXISTS` 和 `INSERT OR IGNORE`，重复执行不会清空数据。
 

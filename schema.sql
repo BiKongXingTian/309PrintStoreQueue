@@ -3,12 +3,13 @@
 -- 线上执行：npm run db:init:remote
 
 CREATE TABLE IF NOT EXISTS orders (
-  id          TEXT PRIMARY KEY,          -- 订单号，3~4 位数字
-  type        TEXT NOT NULL DEFAULT 'pickup',   -- pickup 自取 / delivery 配送
-  status      TEXT NOT NULL DEFAULT 'waiting',  -- waiting / pending_delivery / ready_pickup / delivered
-  is_urgent   INTEGER NOT NULL DEFAULT 0,
-  is_abnormal INTEGER NOT NULL DEFAULT 0,
-  created_at  TEXT NOT NULL
+  id                   TEXT PRIMARY KEY,          -- 订单号，3~4 位数字
+  type                 TEXT NOT NULL DEFAULT 'pickup',   -- pickup 自取 / delivery 配送
+  status               TEXT NOT NULL DEFAULT 'waiting',  -- waiting / pending_delivery / ready_pickup / delivered
+  is_urgent            INTEGER NOT NULL DEFAULT 0,
+  is_abnormal          INTEGER NOT NULL DEFAULT 0,
+  abnormal_description TEXT NOT NULL DEFAULT '',  -- 异常描述，标记异常时可自定；默认见后端代码
+  created_at           TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_orders_created_at ON orders(created_at);

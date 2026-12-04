@@ -107,7 +107,7 @@
         }
 
         .pool {
-            background: #FFFFFF;
+            background: linear-gradient(180deg, #FFFFFF 0%, #EEF4F1 100%); /* 三个池子统一的纵向渐变 */
             border-radius: 16px;
             padding: 20px;
             box-shadow: var(--card-shadow);
@@ -339,6 +339,59 @@
             margin-top: 10px;
         }
 
+        /* 页脚小字 */
+        .footer {
+            text-align: center;
+            color: #95A5A6;
+            font-size: 12px;
+            margin: 30px auto 10px auto;
+        }
+
+        /* 异常卡片悬停时展示的气泡提示 */
+        .order-tip {
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            top: 100%;
+            margin-top: 8px;
+            background: rgba(33, 33, 33, 0.95);
+            color: #fff;
+            font-size: 12px;
+            font-weight: 500;
+            line-height: 1.5;
+            padding: 7px 12px;
+            border-radius: 8px;
+            width: max-content;
+            max-width: 190px;
+            text-align: center;
+            white-space: normal;
+            z-index: 300;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.18s ease, visibility 0.18s ease;
+        }
+
+            /* 气泡的小三角 */
+            .order-tip::before {
+                content: "";
+                position: absolute;
+                left: 50%;
+                transform: translateX(-50%);
+                top: -5px;
+                border: 6px solid transparent;
+                border-bottom-color: rgba(33, 33, 33, 0.95);
+            }
+
+        /* 异常卡片悬停：放大 + overflow 放开 + 显示气泡 */
+        .order-card.is-abnormal:hover {
+            overflow: visible;
+        }
+
+            .order-card.is-abnormal:hover .order-tip {
+                opacity: 1;
+                visibility: visible;
+            }
+
         /* 服务器连接异常提示样式 */
         .server-error-msg {
             color: #D32F2F;
@@ -367,9 +420,9 @@
 <body>
 
     <header>
-        <h1>309打印小店订单实时状态</h1>
-        <p>数据每 15 秒自动刷新 | <span id="connection-status" style="color: #27AE60;">● 连接正常</span><span id="last-updated"></span></p>
-        <!-- 连接异常提示：持续重试中显示，恢复后自动消失 -->
+        <h1 id="page-title">309打印小店订单实时状态</h1>
+        <p>数据每 15 秒自动刷新<span id="last-updated"></span></p>
+        <!-- 仅连接异常时显示提示，恢复正常自动消失 -->
         <div id="conn-error" class="server-error-msg" style="display: none;"></div>
     </header>
 
@@ -428,6 +481,9 @@
         </div>
     </div>
 
+    <!-- 页脚提示 -->
+    <footer class="footer">本网页仅用于查看营业状态，不进行下单或支付。</footer>
+
     <script>
         // 页面和接口同源部署，用相对路径即可；本地 wrangler dev 也走同一个地址
         const API_BASE = '/api';
@@ -445,6 +501,13 @@
             'delivered': '已送出'
         };
 
+        // 异常默认文案（与后端一致，前端做兜底）
+        const DEFAULT_ABNORMAL_MSG = '订单出现异常，请联系店主。';
+
+        // 大标题：营业 / 打烊
+        const TITLE_OPEN = '309打印小店订单实时状态';
+        const TITLE_CLOSED = '309打印小店（已打烊）';
+
         // 最后一次成功获取的数据：断线时继续展示，避免看板瞬间清空
         let latestOrders = [];
         let latestSettings = { is_open: true, notice: '' };
@@ -459,8 +522,14 @@
             card.className = 'order-card';
             card.classList.add(`status-${order.status}`);
 
-            if (order.is_abnormal) card.classList.add('is-abnormal');
-            else if (order.is_urgent) card.classList.add('is-urgent');
+            if (order.is_abnormal) {
+                card.classList.add('is-abnormal');
+                // 异常 → 加悬停气泡展示异常信息
+                const tip = document.createElement('div');
+                tip.className = 'order-tip';
+                tip.textContent = order.abnormal_description || DEFAULT_ABNORMAL_MSG;
+                card.appendChild(tip);
+            } else if (order.is_urgent) card.classList.add('is-urgent');
 
             // 命中 URL 里的重点关注订单 → 该卡片加粗高亮边框
             if (FOCUS_ORDER_ID && String(order.id) === FOCUS_ORDER_ID) {
@@ -545,13 +614,19 @@
 
             const parts = [order.type === 'delivery' ? '配送单' : '自取单'];
             if (order.is_urgent) parts.push('⚡ 加急');
-            if (order.is_abnormal) parts.push('⚠️ 您的订单出现异常，请联系店主咨询');
+            if (order.is_abnormal) parts.push('⚠️ ' + (order.abnormal_description || DEFAULT_ABNORMAL_MSG));
             subEl.textContent = parts.join('　');
         }
 
         function renderNotice(settings) {
             const restBanner = document.getElementById('rest-banner');
             const noticeBanner = document.getElementById('notice-banner');
+
+            // 0. 大标题随营业状态切换：打烊时显示（已打烊）
+            const titleEl = document.getElementById('page-title');
+            if (titleEl) {
+                titleEl.textContent = settings.is_open ? TITLE_OPEN : TITLE_CLOSED;
+            }
 
             // 1. 处理休息状态
             if (!settings.is_open) {
@@ -569,21 +644,14 @@
             }
         }
 
-        /** 更新连接状态指示：成功时清掉错误提示，失败时显示重试次数 */
+        /** 更新连接状态：成功时清掉提示，失败时才显示重试提示 */
         function updateConnectionUI(ok) {
-            const statusEl = document.getElementById('connection-status');
             const errorEl = document.getElementById('conn-error');
 
             if (ok) {
-                statusEl.innerHTML = '● 连接正常';
-                statusEl.style.color = '#27AE60';
-                statusEl.style.fontWeight = '';
                 errorEl.style.display = 'none';
                 errorEl.textContent = '';
             } else {
-                statusEl.innerHTML = '● 服务器连接异常';
-                statusEl.style.color = '#D32F2F';
-                statusEl.style.fontWeight = '900';
                 errorEl.style.display = 'block';
                 errorEl.textContent = failCount > 1
                     ? `⚠️ 与服务器连接中断，正在自动重试（第 ${failCount} 次）…当前显示的是最后一次成功获取的数据`
