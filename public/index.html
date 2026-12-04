@@ -299,6 +299,7 @@
             border-radius: 16px;
             padding: 22px 28px;
             box-shadow: var(--card-shadow);
+            border: 4px solid #2C3E50; /* 加粗边框，颜色由 JS 按订单状态覆盖 */
         }
 
         .focus-label {
@@ -382,8 +383,8 @@
 
     <!-- 重点关注订单：URL 带 ?order=单号 时显示，放大字号高亮该订单状态 -->
     <div id="focus-area" class="focus-area hidden">
-        <div class="focus-card">
-            <div class="focus-label">💡 重点关注订单</div>
+        <div class="focus-card" id="focus-card">
+            <div class="focus-label">您的订单</div>
             <div><span class="focus-id" id="focus-id"></span></div>
             <div id="focus-status" class="focus-status">—</div>
             <div class="focus-sub" id="focus-sub"></div>
@@ -500,9 +501,18 @@
         // 渲染顶部"重点关注订单"：URL 带 order/id 参数时，放大展示该订单的实时状态
         function renderFocus(orders) {
             const area = document.getElementById('focus-area');
+            const cardEl = document.getElementById('focus-card');
             const idEl = document.getElementById('focus-id');
             const statusEl = document.getElementById('focus-status');
             const subEl = document.getElementById('focus-sub');
+
+            // 边框颜色与下面的池子配色保持一致
+            const BORDER_COLOR = {
+                waiting: '#F9A825',          // 排队中 黄
+                pending_delivery: '#42A5F5', // 待配送 蓝
+                ready_pickup: '#66BB6A',     // 待取件 绿
+                delivered: '#66BB6A'         // 已送出 绿
+            };
 
             // 未传参 → 不显示焦点框
             if (!FOCUS_ORDER_ID) {
@@ -517,11 +527,12 @@
             statusEl.className = 'focus-status';
             statusEl.style.backgroundColor = '';
             statusEl.style.color = '';
+            cardEl.style.borderColor = '#2C3E50'; // 恢复默认边框色
 
             if (!order) {
                 idEl.textContent = '订单 ' + FOCUS_ORDER_ID + '（查找中）';
                 statusEl.textContent = '…';
-                subEl.textContent = '暂时没有找到该订单，页面会自动刷新重试，请稍候…';
+                subEl.textContent = '暂时没有找到该订单，可能是尚未生成…';
                 return;
             }
 
@@ -529,10 +540,11 @@
             idEl.textContent = '订单 ' + FOCUS_ORDER_ID;
             statusEl.classList.add('status-' + order.status);
             statusEl.textContent = statusText;
+            cardEl.style.borderColor = BORDER_COLOR[order.status] || '#2C3E50';
 
-            const parts = [order.type === 'delivery' ? '🚚 配送' : '📦 自取'];
+            const parts = [order.type === 'delivery' ? '配送单' : '自取单'];
             if (order.is_urgent) parts.push('⚡ 加急');
-            if (order.is_abnormal) parts.push('⚠️ 异常');
+            if (order.is_abnormal) parts.push('⚠️ 您的订单出现异常，请联系店主咨询');
             subEl.textContent = parts.join('　');
         }
 
