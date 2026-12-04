@@ -1,0 +1,24 @@
+{
+  "name": "printqueue",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "309 打印小店订单实时状态看板（Cloudflare Workers + D1）",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:init:local": "wrangler d1 execute printqueue --local --file=./schema.sql",
+    "db:init:remote": "wrangler d1 execute printqueue --remote --file=./schema.sql",
+    "logs": "wrangler tail"
+  },
+  "devDependencies": {
+    "wrangler": "^4.171.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "allowScripts": {
+    "workerd": true,
+    "esbuild@0.28.2": true
+  }
+}

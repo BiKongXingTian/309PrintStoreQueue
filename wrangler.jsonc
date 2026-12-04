@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "printqueue",
+  "main": "src/index.js",
+  // 兼容性日期决定 Worker 运行时启用哪些特性，只能填过去的日期
+  "compatibility_date": "2025-09-01",
+
+  // 静态页面：./public 下的文件由 Cloudflare 直接分发，/api/* 才进 Worker
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+
+  // D1 数据库绑定。database_id 来自 `wrangler d1 create printqueue` 的输出
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "printqueue",
+      "database_id": "c25849d4-0c4a-4cb0-9d7d-03fdc1c5012a"
+    }
+  ],
+
+  // 日志与指标，Dashboard 的 Worker 详情页可以看
+  "observability": {
+    "enabled": true
+  }
+}

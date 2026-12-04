@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>打印店订单实时状态</title>
+    <style>
+        :root {
+            --color-waiting: #FFF59D;
+            --color-pending: #BBDEFB;
+            --color-ready: #C8E6C9;
+            --color-urgent: #F8BBD0;
+            --color-abnormal: #D32F2F;
+            --text-dark: #333333;
+            --text-light: #FFFFFF;
+            --bg-color: #F4F7F6;
+            --card-shadow: 0 4px 6px rgba(0,0,0,0.05), 0 1px 3px rgba(0,0,0,0.1);
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 20px;
+            color: var(--text-dark);
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+            header h1 {
+                margin: 0;
+                font-size: 28px;
+                color: #2C3E50;
+            }
+
+            header p {
+                color: #7F8C8D;
+                margin-top: 5px;
+                font-size: 14px;
+            }
+
+        #last-updated {
+            color: #95A5A6;
+            margin-left: 6px;
+        }
+
+        /* 公告容器区域 */
+        .notices-area {
+            max-width: 1400px;
+            margin: 0 auto 20px auto;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        /* 通用横幅样式 */
+        .notice-banner {
+            padding: 15px 20px;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            box-shadow: var(--card-shadow);
+            transition: all 0.3s ease;
+        }
+
+            .notice-banner.hidden {
+                display: none;
+            }
+
+        /* 休息状态样式 */
+        .status-rest {
+            background-color: #FFEBEE;
+            color: #C62828;
+            border: 1px solid #EF9A9A;
+        }
+
+        /* 异常公告样式 */
+        .status-notice {
+            background-color: #FFF3E0;
+            color: #E65100;
+            border: 1px solid #FFCC80;
+        }
+
+        .notice-icon {
+            font-size: 20px;
+        }
+
+        /* 池子布局：排队池占2份，其他各占1份 */
+        .pools-container {
+            display: grid;
+            grid-template-columns: 2fr 1fr 1fr;
+            gap: 20px;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        @media (max-width: 1024px) {
+            .pools-container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .pool {
+            background: #FFFFFF;
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: var(--card-shadow);
+            min-height: 450px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .pool-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            border-bottom: 2px solid #EEE;
+            padding-bottom: 10px;
+        }
+
+        .pool-title {
+            font-size: 20px;
+            font-weight: 600;
+            margin: 0;
+        }
+
+        .pool-count {
+            background: #E0E0E0;
+            color: #555;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        /* 排队池专属提示 */
+        .queue-info {
+            font-size: 14px;
+            color: #7F8C8D;
+            margin-bottom: 15px;
+            font-weight: 500;
+        }
+
+            .queue-info span {
+                color: #E67E22;
+                font-weight: bold;
+                font-size: 16px;
+            }
+
+        .cards-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            align-content: flex-start;
+            flex: 1;
+        }
+
+        /* 卡片样式调整 */
+        .order-card {
+            width: 120px;
+            height: 100px;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            box-shadow: var(--card-shadow);
+            transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.2s ease;
+            cursor: default;
+            position: relative;
+            overflow: hidden;
+            z-index: 1; /* 基础层级 */
+        }
+
+            /* 悬停放大效果 */
+            .order-card:hover {
+                transform: scale(1.3); /* 放大 1.3 倍 */
+                box-shadow: 0 15px 30px rgba(0,0,0,0.2);
+                z-index: 100; /* 提高层级，防止被周围卡片遮挡 */
+            }
+
+        .order-id {
+            font-size: 28px;
+            font-weight: 800;
+            letter-spacing: 1px;
+            line-height: 1;
+        }
+
+        .order-type {
+            font-size: 12px;
+            margin-top: 4px;
+            opacity: 0.8;
+            font-weight: 500;
+        }
+
+        /* 新增：实时状态文本 */
+        .order-status {
+            font-size: 13px;
+            margin-top: 6px;
+            font-weight: 700;
+            background: rgba(255, 255, 255, 0.6);
+            padding: 2px 8px;
+            border-radius: 10px;
+            color: #333;
+        }
+
+        /* 状态颜色映射 */
+        .status-waiting {
+            background-color: var(--color-waiting);
+            color: var(--text-dark);
+        }
+
+        .status-pending_delivery {
+            background-color: var(--color-pending);
+            color: var(--text-dark);
+        }
+
+        .status-ready_pickup, .status-delivered {
+            background-color: var(--color-ready);
+            color: var(--text-dark);
+        }
+
+        /* 特殊属性覆盖：修改为全称并调整样式 */
+        .is-urgent {
+            background-color: var(--color-urgent) !important;
+            color: var(--text-dark) !important;
+        }
+
+            .is-urgent::before {
+                content: "加急";
+                position: absolute;
+                top: 6px;
+                right: -18px;
+                background: #E91E63;
+                color: white;
+                font-size: 11px;
+                padding: 2px 20px;
+                transform: rotate(45deg);
+                font-weight: bold;
+                box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            }
+
+        .is-abnormal {
+            background-color: var(--color-abnormal) !important;
+            color: var(--text-light) !important;
+        }
+
+            .is-abnormal::before {
+                content: "异常";
+                position: absolute;
+                top: 6px;
+                right: -18px;
+                background: #B71C1C;
+                color: white;
+                font-size: 11px;
+                padding: 2px 20px;
+                transform: rotate(45deg);
+                font-weight: bold;
+                box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            }
+
+            /* 异常和加急状态下的状态文本颜色调整 */
+            .is-urgent .order-status, .is-abnormal .order-status {
+                background: rgba(0, 0, 0, 0.15);
+                color: inherit;
+            }
+
+        .empty-state {
+            color: #BDC3C7;
+            text-align: center;
+            margin: auto;
+            font-size: 16px;
+            width: 100%;
+        }
+
+        /* 服务器连接异常提示样式 */
+        .server-error-msg {
+            color: #D32F2F;
+            font-weight: 900;
+            font-size: 18px;
+            text-align: center;
+            margin-top: 10px;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.6;
+            }
+
+            100% {
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>🖨️ 309打印小店订单实时状态</h1>
+        <p>数据每 15 秒自动刷新 | <span id="connection-status" style="color: #27AE60;">● 连接正常</span><span id="last-updated"></span></p>
+        <!-- 连接异常提示：持续重试中显示，恢复后自动消失 -->
+        <div id="conn-error" class="server-error-msg" style="display: none;"></div>
+    </header>
+
+    <!-- 全局通知区域：包含休息提示和异常公告 -->
+    <div class="notices-area">
+        <!-- 休息提示横幅 -->
+        <div id="rest-banner" class="notice-banner status-rest hidden">
+            <span class="notice-icon">🌙</span>
+            <span id="rest-text">当前为非营业时间，店铺正在休息中。取件为24小时无人自助取件，待取件的订单仍可正常取件。</span>
+        </div>
+
+        <!-- 异常公告横幅 -->
+        <div id="notice-banner" class="notice-banner status-notice hidden">
+            <span class="notice-icon">⚠️</span>
+            <span id="notice-text">公告内容</span>
+        </div>
+    </div>
+
+    <div class="pools-container">
+        <!-- 池子1：排队池 (面积更大) -->
+        <div class="pool">
+            <div class="pool-header">
+                <h2 class="pool-title">📋 排队订单列表</h2>
+                <span class="pool-count" id="count-pool1">0</span>
+            </div>
+            <div class="queue-info">当前 <span id="queue-count">0</span> 个订单正在排队</div>
+            <div class="cards-grid" id="pool1"></div>
+        </div>
+
+        <!-- 池子2：待取件池 -->
+        <div class="pool">
+            <div class="pool-header">
+                <h2 class="pool-title">📦 等待到店自取</h2>
+                <span class="pool-count" id="count-pool2">0</span>
+            </div>
+            <div class="cards-grid" id="pool2"></div>
+        </div>
+
+        <!-- 池子3：配送池 -->
+        <div class="pool">
+            <div class="pool-header">
+                <h2 class="pool-title">🚚 配送订单</h2>
+                <span class="pool-count" id="count-pool3">0</span>
+            </div>
+            <div class="cards-grid" id="pool3"></div>
+        </div>
+    </div>
+
+    <script>
+        // 页面和接口同源部署，用相对路径即可；本地 wrangler dev 也走同一个地址
+        const API_BASE = '/api';
+        const POLL_INTERVAL = 15000; // 每 15 秒刷新一次，减少请求量
+
+        // 状态文本映射
+        const STATUS_TEXT = {
+            'waiting': '排队中',
+            'pending_delivery': '待配送',
+            'ready_pickup': '待取件',
+            'delivered': '已送出'
+        };
+
+        // 最后一次成功获取的数据：断线时继续展示，避免看板瞬间清空
+        let latestOrders = [];
+        let latestSettings = { is_open: true, notice: '' };
+        let hasLoadedOnce = false;
+
+        let failCount = 0;      // 连续失败次数，恢复后归零
+        let inFlight = false;   // 防止上一次请求还没回来就再次发起
+        let timerId = null;
+
+        function createCardElement(order) {
+            const card = document.createElement('div');
+            card.className = 'order-card';
+            card.classList.add(`status-${order.status}`);
+
+            if (order.is_abnormal) card.classList.add('is-abnormal');
+            else if (order.is_urgent) card.classList.add('is-urgent');
+
+            const typeText = order.type === 'pickup' ? '自取' : '配送';
+            const statusText = STATUS_TEXT[order.status] || '未知';
+
+            card.innerHTML = `
+                        <div class="order-id">${order.id}</div>
+                        <div class="order-type">${typeText}</div>
+                        <div class="order-status">${statusText}</div>
+                    `;
+            return card;
+        }
+
+        function renderPools(orders) {
+            const pool1 = document.getElementById('pool1');
+            const pool2 = document.getElementById('pool2');
+            const pool3 = document.getElementById('pool3');
+
+            pool1.innerHTML = '';
+            pool2.innerHTML = '';
+            pool3.innerHTML = '';
+
+            const waitingOrders = orders.filter(o => o.status === 'waiting');
+            const pickupOrders = orders.filter(o => o.status === 'ready_pickup');
+            const deliveryOrders = orders.filter(o => o.status === 'pending_delivery' || o.status === 'delivered');
+
+            const renderGrid = (container, data, emptyText) => {
+                if (data.length === 0) {
+                    container.innerHTML = `<div class="empty-state">${emptyText}</div>`;
+                } else {
+                    data.forEach(order => container.appendChild(createCardElement(order)));
+                }
+            };
+
+            renderGrid(pool1, waitingOrders, '暂无排队订单');
+            renderGrid(pool2, pickupOrders, '暂无待取订单');
+            renderGrid(pool3, deliveryOrders, '暂无配送订单');
+
+            // 更新计数和排队提示
+            document.getElementById('count-pool1').textContent = waitingOrders.length;
+            document.getElementById('count-pool2').textContent = pickupOrders.length;
+            document.getElementById('count-pool3').textContent = deliveryOrders.length;
+            document.getElementById('queue-count').textContent = waitingOrders.length;
+        }
+
+        function renderNotice(settings) {
+            const restBanner = document.getElementById('rest-banner');
+            const noticeBanner = document.getElementById('notice-banner');
+
+            // 1. 处理休息状态
+            if (!settings.is_open) {
+                restBanner.classList.remove('hidden');
+            } else {
+                restBanner.classList.add('hidden');
+            }
+
+            // 2. 处理异常公告
+            if (settings.notice && settings.notice.trim() !== "") {
+                noticeBanner.classList.remove('hidden');
+                document.getElementById('notice-text').textContent = settings.notice;
+            } else {
+                noticeBanner.classList.add('hidden');
+            }
+        }
+
+        /** 更新连接状态指示：成功时清掉错误提示，失败时显示重试次数 */
+        function updateConnectionUI(ok) {
+            const statusEl = document.getElementById('connection-status');
+            const errorEl = document.getElementById('conn-error');
+
+            if (ok) {
+                statusEl.innerHTML = '● 连接正常';
+                statusEl.style.color = '#27AE60';
+                statusEl.style.fontWeight = '';
+                errorEl.style.display = 'none';
+                errorEl.textContent = '';
+            } else {
+                statusEl.innerHTML = '● 服务器连接异常';
+                statusEl.style.color = '#D32F2F';
+                statusEl.style.fontWeight = '900';
+                errorEl.style.display = 'block';
+                errorEl.textContent = failCount > 1
+                    ? `⚠️ 与服务器连接中断，正在自动重试（第 ${failCount} 次）…当前显示的是最后一次成功获取的数据`
+                    : '⚠️ 与服务器连接异常，正在重试…';
+            }
+        }
+
+        /** 单次请求：失败就抛出，由调用方决定降级行为 */
+        async function fetchJSON(path) {
+            const response = await fetch(API_BASE + path, { cache: 'no-store' });
+            if (!response.ok) {
+                throw new Error('HTTP ' + response.status);
+            }
+            return response.json();
+        }
+
+        async function tick() {
+            if (inFlight) return;
+            inFlight = true;
+
+            try {
+                const [orders, settings] = await Promise.all([
+                    fetchJSON('/orders'),
+                    fetchJSON('/settings')
+                ]);
+
+                latestOrders = Array.isArray(orders) ? orders : [];
+                latestSettings = settings || latestSettings;
+                hasLoadedOnce = true;
+                failCount = 0;
+
+                updateConnectionUI(true);
+                renderPools(latestOrders);
+                renderNotice(latestSettings);
+
+                const stamp = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+                document.getElementById('last-updated').textContent = '· 最近更新 ' + stamp;
+            } catch (error) {
+                // 关键：一次失败只是本次降级，绝不切换为永久性的 mock 模式，
+                // 下一轮定时器会继续请求真实接口，网络恢复后自动回到正常显示。
+                failCount += 1;
+                updateConnectionUI(false);
+                if (!hasLoadedOnce) {
+                    renderPools(latestOrders);
+                }
+                console.warn('接口请求失败，' + POLL_INTERVAL + 'ms 后重试：', error);
+            } finally {
+                inFlight = false;
+                scheduleNext();
+            }
+        }
+
+        function scheduleNext() {
+            clearTimeout(timerId);
+            // 后台标签页暂停轮询以省请求，切回前台时由 visibilitychange 立即刷新
+            if (document.hidden) {
+                timerId = null;
+                return;
+            }
+            timerId = setTimeout(tick, POLL_INTERVAL);
+        }
+
+        // 后台暂停轮询；切回前台时立刻刷新最新数据，不用等下一个周期
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                // 进入后台：取消已排定的下一次请求，暂停轮询
+                clearTimeout(timerId);
+                timerId = null;
+            } else {
+                // 回到前台：取消旧计时，立即刷新一次
+                clearTimeout(timerId);
+                timerId = null;
+                if (!inFlight) {
+                    tick();
+                }
+            }
+        });
+
+        // 首屏先渲染空态，随后由 tick 填充真实数据
+        renderPools([]);
+        renderNotice(latestSettings);
+        tick();
+    </script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+# 依赖
+node_modules/
+
+# 本地 npm 缓存（本次为规避沙箱限制而放在项目内）
+.npm-cache/
+
+# Wrangler 本地状态：本地 D1 数据、构建产物
+.wrangler/
+
+# 本地环境变量，含明文密钥，绝对不要提交
+.dev.vars
+.dev.vars.local
+# 但示例文件要提交，方便别人知道该配哪些变量
+!.dev.vars.example
+
+# 打包产物
+309printshop.zip
+
+# 日志与系统文件
+*.log
+.DS_Store
+Thumbs.db
