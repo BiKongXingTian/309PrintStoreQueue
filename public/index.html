@@ -280,6 +280,57 @@
             width: 100%;
         }
 
+        /* 重点关注订单：URL 带 ?order= 单号时高亮显示 */
+        .focus-area {
+            max-width: 1400px;
+            margin: 0 auto 20px auto;
+            display: flex;
+            justify-content: center;
+        }
+
+            .focus-area.hidden {
+                display: none;
+            }
+
+        .focus-card {
+            width: 100%;
+            text-align: center;
+            background: #FFFFFF;
+            border-radius: 16px;
+            padding: 22px 28px;
+            box-shadow: var(--card-shadow);
+        }
+
+        .focus-label {
+            font-size: 14px;
+            font-weight: 700;
+            color: #7F8C8D;
+            letter-spacing: 3px;
+            margin-bottom: 6px;
+        }
+
+        .focus-id {
+            font-size: 34px;
+            font-weight: 800;
+            letter-spacing: 1px;
+            color: #2C3E50;
+        }
+
+        .focus-status {
+            display: inline-block;
+            font-size: 30px;
+            font-weight: 800;
+            margin-top: 10px;
+            padding: 6px 26px;
+            border-radius: 12px;
+        }
+
+        .focus-sub {
+            font-size: 15px;
+            color: #7F8C8D;
+            margin-top: 10px;
+        }
+
         /* 服务器连接异常提示样式 */
         .server-error-msg {
             color: #D32F2F;
@@ -329,6 +380,16 @@
         </div>
     </div>
 
+    <!-- 重点关注订单：URL 带 ?order=单号 时显示，放大字号高亮该订单状态 -->
+    <div id="focus-area" class="focus-area hidden">
+        <div class="focus-card">
+            <div class="focus-label">💡 重点关注订单</div>
+            <div><span class="focus-id" id="focus-id"></span></div>
+            <div id="focus-status" class="focus-status">—</div>
+            <div class="focus-sub" id="focus-sub"></div>
+        </div>
+    </div>
+
     <div class="pools-container">
         <!-- 池子1：排队池 (面积更大) -->
         <div class="pool">
@@ -363,6 +424,10 @@
         // 页面和接口同源部署，用相对路径即可；本地 wrangler dev 也走同一个地址
         const API_BASE = '/api';
         const POLL_INTERVAL = 15000; // 每 15 秒刷新一次，减少请求量
+
+        // 从 URL 读取重点关注订单号，例如 ?order=101 或 ?id=101；不传则默认显示
+        const _params = new URLSearchParams(location.search);
+        const FOCUS_ORDER_ID = (_params.get('order') || _params.get('id') || '').trim();
 
         // 状态文本映射
         const STATUS_TEXT = {
@@ -430,6 +495,45 @@
             document.getElementById('count-pool2').textContent = pickupOrders.length;
             document.getElementById('count-pool3').textContent = deliveryOrders.length;
             document.getElementById('queue-count').textContent = waitingOrders.length;
+        }
+
+        // 渲染顶部"重点关注订单"：URL 带 order/id 参数时，放大展示该订单的实时状态
+        function renderFocus(orders) {
+            const area = document.getElementById('focus-area');
+            const idEl = document.getElementById('focus-id');
+            const statusEl = document.getElementById('focus-status');
+            const subEl = document.getElementById('focus-sub');
+
+            // 未传参 → 不显示焦点框
+            if (!FOCUS_ORDER_ID) {
+                area.classList.add('hidden');
+                return;
+            }
+            area.classList.remove('hidden');
+
+            const order = (orders || []).find(o => String(o.id) === FOCUS_ORDER_ID);
+
+            // 清理动态状态类样式，避免上一个状态的颜色残留
+            statusEl.className = 'focus-status';
+            statusEl.style.backgroundColor = '';
+            statusEl.style.color = '';
+
+            if (!order) {
+                idEl.textContent = '订单 ' + FOCUS_ORDER_ID + '（查找中）';
+                statusEl.textContent = '…';
+                subEl.textContent = '暂时没有找到该订单，页面会自动刷新重试，请稍候…';
+                return;
+            }
+
+            const statusText = STATUS_TEXT[order.status] || order.status || '未知';
+            idEl.textContent = '订单 ' + FOCUS_ORDER_ID;
+            statusEl.classList.add('status-' + order.status);
+            statusEl.textContent = statusText;
+
+            const parts = [order.type === 'delivery' ? '🚚 配送' : '📦 自取'];
+            if (order.is_urgent) parts.push('⚡ 加急');
+            if (order.is_abnormal) parts.push('⚠️ 异常');
+            subEl.textContent = parts.join('　');
         }
 
         function renderNotice(settings) {
@@ -500,6 +604,7 @@
 
                 updateConnectionUI(true);
                 renderPools(latestOrders);
+                renderFocus(latestOrders);
                 renderNotice(latestSettings);
 
                 const stamp = new Date().toLocaleTimeString('zh-CN', { hour12: false });
@@ -511,6 +616,7 @@
                 updateConnectionUI(false);
                 if (!hasLoadedOnce) {
                     renderPools(latestOrders);
+                    renderFocus(latestOrders);
                 }
                 console.warn('接口请求失败，' + POLL_INTERVAL + 'ms 后重试：', error);
             } finally {
@@ -547,6 +653,7 @@
 
         // 首屏先渲染空态，随后由 tick 填充真实数据
         renderPools([]);
+        renderFocus([]);
         renderNotice(latestSettings);
         tick();
     </script>
