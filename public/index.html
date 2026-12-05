@@ -17,6 +17,11 @@
             --card-shadow: 0 4px 6px rgba(0,0,0,0.05), 0 1px 3px rgba(0,0,0,0.1);
         }
 
+        /* 全局关闭手机端点击时的蓝色高亮块 */
+        * {
+            -webkit-tap-highlight-color: transparent;
+        }
+
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             background-color: var(--bg-color);
@@ -62,12 +67,13 @@
             border-radius: 12px;
             font-size: 15px;
             font-weight: 600;
-            line-height: 1.6;
+            line-height: 24px; /* 固定行高，保证单行时与非营业提示等高 */
             display: flex;
             align-items: center;
             gap: 10px;
             box-shadow: var(--card-shadow);
             transition: all 0.3s ease;
+            -webkit-tap-highlight-color: transparent;
         }
 
             .notice-banner.hidden {
@@ -77,6 +83,7 @@
             /* 可折叠时整条公告可点击 */
             .notice-banner.collapsible {
                 cursor: pointer;
+                outline: none;
             }
 
         /* 休息状态样式 */
@@ -94,7 +101,8 @@
         }
 
         .notice-icon {
-            font-size: 20px;
+            font-size: 18px;
+            line-height: 24px;
         }
 
         /* 公告主体：支持换行与做手机端折叠 */
@@ -111,7 +119,7 @@
             min-width: 0;
             position: relative;
             overflow: hidden;
-            line-height: 1.6;
+            line-height: 24px; /* 与横幅固定行高一致 */
             white-space: pre-line; /* 让 \n 生效换行 */
             word-break: break-word;
             max-height: 1000px; /* 展开态的显式上限，保证过渡动画可用 */
@@ -119,7 +127,7 @@
         }
 
             .notice-clamp.collapsed {
-                max-height: 4em; /* 2.5 行（line-height 1.6 × 2.5 = 4em） */
+                max-height: 60px; /* 2.5 行（24px × 2.5） */
             }
 
             /* 折叠时第三行下半部分淡出（半透明遮罩） */
@@ -129,7 +137,7 @@
                 left: 0;
                 right: 0;
                 bottom: 0;
-                height: 1.6em;
+                height: 24px; /* 等于一行高，只把最后一行下半淡出 */
                 background: linear-gradient(180deg, transparent, #FFF3E0);
                 opacity: 0;
                 pointer-events: none;
@@ -156,6 +164,7 @@
             align-items: center;
             justify-content: center;
             border-radius: 50%;
+            outline: none;
         }
 
             .notice-toggle:hover {
@@ -225,6 +234,8 @@
             opacity: 1;
             visibility: visible;
             transition: opacity 0.25s ease, visibility 0.25s ease, transform 0.2s ease;
+            outline: none;
+            -webkit-tap-highlight-color: transparent;
         }
 
             .back-top.hidden {
@@ -652,7 +663,7 @@
                 <span class="pool-count" id="count-pool2">0</span>
             </div>
             <!-- 店铺休息且有待取订单时的提示（灰字，放池子顶部） -->
-            <div id="pickup-rest-note" class="pickup-note hidden">取件为24小时无人自助取件，待取件的订单仍可正常取件。</div>
+            <div id="pickup-rest-note" class="pickup-note hidden">24小时无人自助取件，即使店铺休息仍可正常自取。</div>
             <div class="cards-grid" id="pool2"></div>
         </div>
 
