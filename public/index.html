@@ -58,10 +58,11 @@
 
         /* 通用横幅样式 */
         .notice-banner {
-            padding: 15px 20px;
+            padding: 12px 18px;
             border-radius: 12px;
-            font-size: 16px;
+            font-size: 15px;
             font-weight: 600;
+            line-height: 1.6;
             display: flex;
             align-items: center;
             gap: 10px;
@@ -71,6 +72,11 @@
 
             .notice-banner.hidden {
                 display: none;
+            }
+
+            /* 可折叠时整条公告可点击 */
+            .notice-banner.collapsible {
+                cursor: pointer;
             }
 
         /* 休息状态样式 */
@@ -140,8 +146,8 @@
 
         .notice-toggle {
             flex: none;
-            width: 28px;
-            height: 28px;
+            width: 24px;
+            height: 24px;
             border: none;
             background: transparent;
             color: #E65100;
@@ -179,20 +185,55 @@
             }
         }
 
-        /* 待取件池里的休息提示小字 */
-        .pool-note {
-            margin-top: 14px;
+        /* 待取件池里的休息提示（灰色小字，放在池子顶部，样式类似排队提示） */
+        .pickup-note {
             font-size: 13px;
-            color: #C62828;
-            background: #FFEBEE;
-            border-radius: 8px;
-            padding: 8px 10px;
-            text-align: center;
+            color: #7F8C8D;
+            font-weight: 500;
+            margin-bottom: 12px;
             line-height: 1.5;
         }
 
-            .pool-note.hidden {
+            .pickup-note.hidden {
                 display: none;
+            }
+
+        /* 手机端：某个池子没有卡片时降低高度，方便往下看下面的池子 */
+        @media (max-width: 600px) {
+            .pool.pool-shrunk {
+                min-height: 96px;
+            }
+        }
+
+        /* 回到顶部按钮（手机端） */
+        .back-top {
+            position: fixed;
+            right: 18px;
+            bottom: 22px;
+            width: 46px;
+            height: 46px;
+            border-radius: 10px; /* 圆角方形 */
+            border: none;
+            background: rgba(44, 62, 80, 0.82);
+            color: #fff;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 999;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+            opacity: 1;
+            visibility: visible;
+            transition: opacity 0.25s ease, visibility 0.25s ease, transform 0.2s ease;
+        }
+
+            .back-top.hidden {
+                opacity: 0;
+                visibility: hidden;
+            }
+
+            .back-top:hover {
+                transform: translateY(-3px);
             }
 
         /* 池子布局：排队池占2份，其他各占1份 */
@@ -610,9 +651,9 @@
                 <h2 class="pool-title">📦 等待到店自取</h2>
                 <span class="pool-count" id="count-pool2">0</span>
             </div>
+            <!-- 店铺休息且有待取订单时的提示（灰字，放池子顶部） -->
+            <div id="pickup-rest-note" class="pickup-note hidden">取件为24小时无人自助取件，待取件的订单仍可正常取件。</div>
             <div class="cards-grid" id="pool2"></div>
-            <!-- 店铺休息且有待取订单时的提示（有卡片才显示） -->
-            <div id="pickup-rest-note" class="pool-note hidden">取件为24小时无人自助取件，待取件的订单仍可正常取件。</div>
         </div>
 
         <!-- 池子3：配送池 -->
@@ -627,6 +668,11 @@
 
     <!-- 页脚提示 -->
     <footer class="footer">本网页仅用于查看营业状态，不进行下单或支付。</footer>
+
+    <!-- 回到顶部按钮（手机端） -->
+    <button id="back-top" class="back-top hidden" aria-label="回到顶部">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 15 12 9 18 15"></polyline></svg>
+    </button>
 
     <script>
         // 页面和接口同源部署，用相对路径即可；本地 wrangler dev 也走同一个地址
@@ -746,6 +792,17 @@
                 const showPickupNote = !latestSettings.is_open && pickupOrders.length > 0;
                 pickupNote.classList.toggle('hidden', !showPickupNote);
             }
+
+            // 手机端：空的池子降低高度（CSS 仅在 ≤600px 生效）
+            const poolShrink = [
+                [pool1, waitingOrders.length],
+                [pool2, pickupOrders.length],
+                [pool3, deliveryOrders.length]
+            ];
+            for (const [grid, count] of poolShrink) {
+                const root = grid && grid.parentElement;
+                if (root) root.classList.toggle('pool-shrunk', count === 0);
+            }
         }
 
         // 渲染顶部"重点关注订单"：URL 带 order/id 参数时，放大展示该订单的实时状态
@@ -827,7 +884,7 @@
             }
         }
 
-        // 手机端公告折叠：超过 3 行时显示折叠按钮，点击在 2.5 行与完整之间切换
+        // 手机端公告折叠：超过 3 行时显示折叠按钮，点击公告栏任意处折叠/展开
         function setupNoticeToggle() {
             const clampEl = document.getElementById('notice-clamp');
             const toggleEl = document.getElementById('notice-toggle');
@@ -838,29 +895,39 @@
             clampEl.classList.remove('collapsed');
             toggleEl.classList.remove('collapsed');
             toggleEl.classList.add('hidden');
-            toggleEl.onclick = null;
+            banner.classList.remove('collapsible');
+            banner.onclick = null;
 
             if (banner.classList.contains('hidden')) return; // 公告未显示，跳过
 
-            const isMobile = window.matchMedia && window.matchMedia('(max-width: 600px)').matches;
+            const isMobile = (typeof window !== 'undefined' && window.matchMedia)
+                ? window.matchMedia('(max-width: 600px)').matches
+                : false;
             if (!isMobile) return; // 桌面端始终完整显示
 
             // 等浏览器完成本次布局后再量高度
             setTimeout(() => {
-                const style = getComputedStyle(clampEl);
-                const lineHeight = parseFloat(style.lineHeight) || (parseFloat(style.fontSize) || 16) * 1.6;
-                const exceeds3Lines = clampEl.scrollHeight > lineHeight * 3 + 1;
-                if (!exceeds3Lines) return;
+                const cs = getComputedStyle(clampEl);
+                const fontSize = parseFloat(cs.fontSize) || 16;
+                let lineHeight = parseFloat(cs.lineHeight);
+                // 行高不可靠（无单位/“normal”）时按 1.6 倍字号估算
+                if (!lineHeight || lineHeight < fontSize * 0.5) lineHeight = fontSize * 1.6;
+                const lineCount = clampEl.scrollHeight / lineHeight;
+                if (!(lineCount > 3.05)) return; // 只有超过 3 行才可折叠
 
                 // 用上次用户的选择作为初始态，跨刷新保留
                 clampEl.classList.toggle('collapsed', noticeCollapsedByUser);
                 toggleEl.classList.toggle('collapsed', noticeCollapsedByUser);
                 toggleEl.classList.remove('hidden');
-                toggleEl.onclick = () => {
+                banner.classList.add('collapsible');
+
+                const toggleNotice = () => {
                     noticeCollapsedByUser = !noticeCollapsedByUser;
                     clampEl.classList.toggle('collapsed', noticeCollapsedByUser);
                     toggleEl.classList.toggle('collapsed', noticeCollapsedByUser);
                 };
+                // 点击公告栏任意处（含右侧按钮，事件冒泡到这里）都能折叠/展开
+                banner.onclick = toggleNotice;
             }, 0);
         }
 
@@ -951,6 +1018,22 @@
                 }
             }
         });
+
+        // 手机端回到顶部按钮：向下滚动后出现，点击平滑回顶（动画，非硬切）
+        if (typeof window !== 'undefined') {
+            const backTop = document.getElementById('back-top');
+            if (backTop) {
+                const isMobile = window.matchMedia && window.matchMedia('(max-width: 600px)').matches;
+                if (isMobile) {
+                    window.addEventListener('scroll', () => {
+                        backTop.classList.toggle('hidden', !(window.scrollY > 250));
+                    }, { passive: true });
+                    backTop.addEventListener('click', () => {
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                    });
+                }
+            }
+        }
 
         // 首屏先渲染空态，随后由 tick 填充真实数据
         renderPools([]);
