@@ -91,6 +91,110 @@
             font-size: 20px;
         }
 
+        /* 公告主体：支持换行与做手机端折叠 */
+        .notice-main {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .notice-clamp {
+            flex: 1;
+            min-width: 0;
+            position: relative;
+            overflow: hidden;
+            line-height: 1.6;
+            white-space: pre-line; /* 让 \n 生效换行 */
+            word-break: break-word;
+            max-height: 1000px; /* 展开态的显式上限，保证过渡动画可用 */
+            transition: max-height 0.5s ease;
+        }
+
+            .notice-clamp.collapsed {
+                max-height: 4em; /* 2.5 行（line-height 1.6 × 2.5 = 4em） */
+            }
+
+            /* 折叠时第三行下半部分淡出（半透明遮罩） */
+            .notice-clamp::after {
+                content: "";
+                position: absolute;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                height: 1.6em;
+                background: linear-gradient(180deg, transparent, #FFF3E0);
+                opacity: 0;
+                pointer-events: none;
+                transition: opacity 0.3s ease;
+            }
+
+            .notice-clamp.collapsed::after {
+                opacity: 1;
+            }
+
+        .notice-text {
+            display: block;
+        }
+
+        .notice-toggle {
+            flex: none;
+            width: 28px;
+            height: 28px;
+            border: none;
+            background: transparent;
+            color: #E65100;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+        }
+
+            .notice-toggle:hover {
+                background: rgba(230, 81, 0, 0.1);
+            }
+
+            .notice-toggle.hidden {
+                display: none;
+            }
+
+            .notice-toggle svg {
+                transition: transform 0.3s ease;
+            }
+
+            .notice-toggle.collapsed svg {
+                transform: rotate(180deg);
+            }
+
+        /* 仅手机端启用公告折叠；桌面端始终完整显示 */
+        @media (min-width: 601px) {
+            .notice-clamp.collapsed {
+                max-height: none;
+            }
+
+            .notice-toggle {
+                display: none;
+            }
+        }
+
+        /* 待取件池里的休息提示小字 */
+        .pool-note {
+            margin-top: 14px;
+            font-size: 13px;
+            color: #C62828;
+            background: #FFEBEE;
+            border-radius: 8px;
+            padding: 8px 10px;
+            text-align: center;
+            line-height: 1.5;
+        }
+
+            .pool-note.hidden {
+                display: none;
+            }
+
         /* 池子布局：排队池占2份，其他各占1份 */
         .pools-container {
             display: grid;
@@ -175,7 +279,7 @@
             transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.2s ease;
             cursor: default;
             position: relative;
-            overflow: hidden;
+            overflow: visible;
             z-index: 1; /* 基础层级 */
         }
 
@@ -241,37 +345,45 @@
             color: var(--text-dark) !important;
         }
 
-            .is-urgent::before {
-                content: "加急";
-                position: absolute;
-                top: 6px;
-                right: -18px;
-                background: #E91E63;
-                color: white;
-                font-size: 11px;
-                padding: 2px 20px;
-                transform: rotate(45deg);
-                font-weight: bold;
-                box-shadow: 0 2px 4px rgba(0,0,0,0.2);
-            }
-
         .is-abnormal {
             background-color: var(--color-abnormal) !important;
             color: var(--text-light) !important;
         }
 
-            .is-abnormal::before {
-                content: "异常";
+        /* 加急/异常角标：放在独立裁剪容器里，悬停展开气泡时不会被"穿模" */
+        .ribbon-wrap {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden; /* 只在角标容器里裁剪，不会影响卡片外的气泡 */
+            pointer-events: none;
+            z-index: 2;
+        }
+
+            .ribbon-wrap::before {
+                content: "";
                 position: absolute;
                 top: 6px;
                 right: -18px;
-                background: #B71C1C;
-                color: white;
                 font-size: 11px;
+                font-weight: bold;
+                color: white;
                 padding: 2px 20px;
                 transform: rotate(45deg);
-                font-weight: bold;
                 box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+                white-space: nowrap;
+            }
+
+            .ribbon-wrap.urgent::before {
+                content: "加急";
+                background: #E91E63;
+            }
+
+            .ribbon-wrap.abnormal::before {
+                content: "异常";
+                background: #B71C1C;
             }
 
             /* 异常和加急状态下的状态文本颜色调整 */
@@ -451,13 +563,20 @@
         <!-- 休息提示横幅 -->
         <div id="rest-banner" class="notice-banner status-rest hidden">
             <span class="notice-icon">🌙</span>
-            <span id="rest-text">当前为非营业时间，店铺正在休息中。取件为24小时无人自助取件，待取件的订单仍可正常取件。</span>
+            <span id="rest-text">当前为非营业时间，店铺正在休息中。</span>
         </div>
 
-        <!-- 异常公告横幅 -->
+        <!-- 异常公告横幅：支持 \n 换行；手机端超过 3 行时右侧出现折叠按钮 -->
         <div id="notice-banner" class="notice-banner status-notice hidden">
             <span class="notice-icon">⚠️</span>
-            <span id="notice-text">公告内容</span>
+            <div class="notice-main">
+                <div class="notice-clamp" id="notice-clamp">
+                    <span class="notice-text" id="notice-text">公告内容</span>
+                </div>
+                <button type="button" id="notice-toggle" class="notice-toggle hidden" aria-label="折叠或展开公告">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>
+                </button>
+            </div>
         </div>
     </div>
 
@@ -492,6 +611,8 @@
                 <span class="pool-count" id="count-pool2">0</span>
             </div>
             <div class="cards-grid" id="pool2"></div>
+            <!-- 店铺休息且有待取订单时的提示（有卡片才显示） -->
+            <div id="pickup-rest-note" class="pool-note hidden">取件为24小时无人自助取件，待取件的订单仍可正常取件。</div>
         </div>
 
         <!-- 池子3：配送池 -->
@@ -539,6 +660,7 @@
         let failCount = 0;      // 连续失败次数，恢复后归零
         let inFlight = false;   // 防止上一次请求还没回来就再次发起
         let timerId = null;
+        let noticeCollapsedByUser = false; // 是否折叠公告（跨刷新保留）
 
         function createCardElement(order) {
             const card = document.createElement('div');
@@ -561,6 +683,14 @@
                         <div class="order-type">${typeText}</div>
                         <div class="order-status">${statusText}</div>
                     `;
+
+            // 加急/异常角标：独立裁剪容器，悬停展开气泡时不会穿模
+            let ribbonKind = order.is_abnormal ? 'abnormal' : (order.is_urgent ? 'urgent' : null);
+            if (ribbonKind) {
+                const wrap = document.createElement('div');
+                wrap.className = 'ribbon-wrap ' + ribbonKind;
+                card.appendChild(wrap);
+            }
 
             // 悬停气泡的逻辑：异常信息 优先于 “不是您的订单”；关注单本身不弹
             let tipText = null;
@@ -609,6 +739,13 @@
             document.getElementById('count-pool2').textContent = pickupOrders.length;
             document.getElementById('count-pool3').textContent = deliveryOrders.length;
             document.getElementById('queue-count').textContent = waitingOrders.length;
+
+            // 店铺休息且有待取订单时，在待取池显示自助取件提示（没卡片就不显示）
+            const pickupNote = document.getElementById('pickup-rest-note');
+            if (pickupNote) {
+                const showPickupNote = !latestSettings.is_open && pickupOrders.length > 0;
+                pickupNote.classList.toggle('hidden', !showPickupNote);
+            }
         }
 
         // 渲染顶部"重点关注订单"：URL 带 order/id 参数时，放大展示该订单的实时状态
@@ -684,9 +821,47 @@
             if (settings.notice && settings.notice.trim() !== "") {
                 noticeBanner.classList.remove('hidden');
                 document.getElementById('notice-text').textContent = settings.notice;
+                setupNoticeToggle();
             } else {
                 noticeBanner.classList.add('hidden');
             }
+        }
+
+        // 手机端公告折叠：超过 3 行时显示折叠按钮，点击在 2.5 行与完整之间切换
+        function setupNoticeToggle() {
+            const clampEl = document.getElementById('notice-clamp');
+            const toggleEl = document.getElementById('notice-toggle');
+            const banner = document.getElementById('notice-banner');
+            if (!clampEl || !toggleEl || !banner) return;
+
+            // 先重置上次的折叠状态
+            clampEl.classList.remove('collapsed');
+            toggleEl.classList.remove('collapsed');
+            toggleEl.classList.add('hidden');
+            toggleEl.onclick = null;
+
+            if (banner.classList.contains('hidden')) return; // 公告未显示，跳过
+
+            const isMobile = window.matchMedia && window.matchMedia('(max-width: 600px)').matches;
+            if (!isMobile) return; // 桌面端始终完整显示
+
+            // 等浏览器完成本次布局后再量高度
+            setTimeout(() => {
+                const style = getComputedStyle(clampEl);
+                const lineHeight = parseFloat(style.lineHeight) || (parseFloat(style.fontSize) || 16) * 1.6;
+                const exceeds3Lines = clampEl.scrollHeight > lineHeight * 3 + 1;
+                if (!exceeds3Lines) return;
+
+                // 用上次用户的选择作为初始态，跨刷新保留
+                clampEl.classList.toggle('collapsed', noticeCollapsedByUser);
+                toggleEl.classList.toggle('collapsed', noticeCollapsedByUser);
+                toggleEl.classList.remove('hidden');
+                toggleEl.onclick = () => {
+                    noticeCollapsedByUser = !noticeCollapsedByUser;
+                    clampEl.classList.toggle('collapsed', noticeCollapsedByUser);
+                    toggleEl.classList.toggle('collapsed', noticeCollapsedByUser);
+                };
+            }, 0);
         }
 
         /** 更新连接状态：成功时清掉提示，失败时才显示重试提示 */
