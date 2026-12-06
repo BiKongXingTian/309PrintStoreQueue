@@ -5,7 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>打印店订单实时状态</title>
     <style>
+        /* 注册池子渐变所用的颜色变量，使其在深浅色切换时能平滑过渡 */
+        @property --pool-a { syntax: '<color>'; inherits: false; initial-value: #FFFFFF; }
+        @property --pool-b { syntax: '<color>'; inherits: false; initial-value: #EEF4F1; }
         :root {
+            --pool-a: #FFFFFF;
+            --pool-b: #EEF4F1;
             --color-waiting: #FFF59D;
             --color-pending: #BBDEFB;
             --color-ready: #C8E6C9;
@@ -219,7 +224,7 @@
         .back-top {
             position: fixed;
             right: 18px;
-            bottom: 22px;
+            bottom: 80px; /* 位于右下角模式切换按钮上方，两者不重叠 */
             width: 46px;
             height: 46px;
             border-radius: 10px; /* 圆角方形 */
@@ -234,7 +239,7 @@
             box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
             opacity: 1;
             visibility: visible;
-            transition: opacity 0.25s ease, visibility 0.25s ease, transform 0.2s ease;
+            transition: opacity 0.25s ease, visibility 0.25s ease, transform 0.2s ease, background-color 0.35s ease;
             outline: none;
             -webkit-tap-highlight-color: transparent;
         }
@@ -264,13 +269,14 @@
         }
 
         .pool {
-            background: linear-gradient(180deg, #FFFFFF 0%, #EEF4F1 100%); /* 三个池子统一的纵向渐变 */
+            background: linear-gradient(180deg, var(--pool-a) 0%, var(--pool-b) 100%); /* 三个池子统一的纵向渐变 */
             border-radius: 16px;
             padding: 20px;
             box-shadow: var(--card-shadow);
             min-height: 450px;
             display: flex;
             flex-direction: column;
+            transition: --pool-a 0.35s ease, --pool-b 0.35s ease, box-shadow 0.35s ease;
         }
 
         .pool-header {
@@ -329,7 +335,7 @@
             align-items: center;
             justify-content: center;
             box-shadow: var(--card-shadow);
-            transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.2s ease;
+            transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.2s ease, background-color 0.35s ease, color 0.35s ease;
             cursor: default;
             position: relative;
             overflow: visible;
@@ -350,6 +356,26 @@
                 box-shadow: 0 6px 18px rgba(230, 81, 0, 0.4);
                 z-index: 50;
             }
+
+        /* 卡片进出场动画：新增卡片放大出现，移除卡片缩小消失 */
+        @keyframes cardIn {
+            from { opacity: 0; transform: scale(0.4); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        @keyframes cardOut {
+            from { opacity: 1; transform: scale(1); }
+            to { opacity: 0; transform: scale(0.4); }
+        }
+
+        .order-card.card-enter {
+            animation: cardIn 0.22s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .order-card.card-exit {
+            animation: cardOut 0.18s ease-in forwards;
+            pointer-events: none;
+        }
 
         .order-id {
             font-size: 28px;
@@ -453,6 +479,14 @@
             width: 100%;
         }
 
+        /* 深浅色切换时，文字与背景做平滑过渡 */
+        body,
+        .pool-title, .pool-count, .queue-info, .queue-info span, .pickup-note,
+        .empty-state, .order-status, .focus-card, .focus-label, .focus-id, .focus-sub,
+        .focus-status, .footer, .notice-icon, .notice-text {
+            transition: background-color 0.35s ease, color 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
+        }
+
         /* 重点关注订单：URL 带 ?order= 单号时高亮显示 */
         .focus-area {
             max-width: 1400px;
@@ -535,24 +569,127 @@
             margin: 30px auto 10px auto;
         }
 
-        /* 深色/浅色模式手动切换按钮（太阳/月亮图标） */
+        /* 深色/浅色模式切换按钮：桌面端与手机端统一为右下角圆角方形常驻按钮 */
         .theme-toggle {
+            position: fixed;
+            right: 18px;
+            bottom: 22px;
+            width: 46px;
+            height: 46px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
             border: none;
-            background: transparent;
+            border-radius: 10px;
+            background: rgba(44, 62, 80, 0.82);
+            color: #fff;
             cursor: pointer;
-            font-size: 16px;
+            font-size: 20px;
             line-height: 1;
-            padding: 2px 5px;
-            border-radius: 6px;
+            padding: 0;
+            z-index: 999;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
             outline: none;
             -webkit-tap-highlight-color: transparent;
-            opacity: 0.8;
-            transition: opacity 0.2s ease, transform 0.2s ease;
+            opacity: 1;
+            transition: opacity 0.2s ease, transform 0.2s ease, background-color 0.35s ease, color 0.35s ease;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
         }
 
             .theme-toggle:hover {
-                opacity: 1;
-                transform: scale(1.12);
+                transform: scale(1.08);
+            }
+
+            body.dark .theme-toggle {
+                background: rgba(58, 74, 88, 0.9);
+            }
+
+        /* 长按模式切换按钮弹出的圆角矩形设置菜单（带出现/消失动画） */
+        .theme-menu {
+            position: fixed;
+            z-index: 1001;
+            background: #FFFFFF;
+            color: #2C3E50;
+            border-radius: 12px;
+            padding: 6px;
+            min-width: 200px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+            border: 1px solid #E5E9EC;
+            font-size: 14px;
+            opacity: 1;
+            visibility: visible;
+            transform: scale(1);
+            transform-origin: right center;
+            pointer-events: auto;
+            transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
+        }
+
+            .theme-menu.hidden {
+                opacity: 0;
+                visibility: hidden;
+                transform: scale(0.94);
+                pointer-events: none;
+            }
+
+        .theme-menu-title {
+            font-size: 12px;
+            color: #95A5A6;
+            font-weight: 700;
+            padding: 6px 10px 8px;
+            letter-spacing: 0.5px;
+        }
+
+        .theme-menu-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            width: 100%;
+            border: none;
+            background: transparent;
+            text-align: left;
+            padding: 9px 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            color: inherit;
+            font-size: 14px;
+            font-family: inherit;
+        }
+
+            .theme-menu-item::before {
+                content: "";
+                width: 16px;
+                text-align: center;
+                color: #E65100;
+                font-weight: 800;
+            }
+
+            .theme-menu-item.active::before {
+                content: "✓";
+            }
+
+            .theme-menu-item:hover {
+                background: #F2F5F7;
+            }
+
+        body.dark .theme-menu {
+            background: #1f2a31;
+            color: #e8eef4;
+            border-color: #2c3b44;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+        }
+
+            body.dark .theme-menu-item:hover {
+                background: #2a363f;
+            }
+
+            body.dark .theme-menu-item::before {
+                color: #ffb066;
+            }
+
+            body.dark .theme-menu-title {
+                color: #8b98a5;
             }
 
         /* 异常卡片悬停时展示的气泡提示 */
@@ -630,15 +767,21 @@
             --text-dark: #e8eef4; /* 卡片/正文文字在深色下改为浅色 */
             --text-light: #ffffff;
             --card-shadow: 0 4px 10px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.45);
-            /* 状态卡片用低饱和深色底，保证浅色文字清晰可读 */
-            --color-waiting: #3d3a1c;
-            --color-pending: #1c3346;
-            --color-ready: #1e3b2b;
-            --color-urgent: #4a2233;
-            --color-abnormal: #6e1b1b;
+            /* 状态卡片：低亮度但明度/饱和度适度提高，颜色之间可区分又不刺眼 */
+            --color-waiting: #6e5f1f;
+            --color-pending: #2c5c86;
+            --color-ready: #2f6448;
+            --color-urgent: #8a3a5e;
+            --color-abnormal: #a12424;
             background-color: var(--bg-color);
             color: #e8eef4;
         }
+
+            /* @property 设置了 inherits:false，必须直接作用在 .pool 上才会生效 */
+            body.dark .pool {
+                --pool-a: #1a232a;
+                --pool-b: #131b21;
+            }
 
             body.dark header h1 {
                 color: #e8eef4;
@@ -650,10 +793,6 @@
 
             body.dark #last-updated {
                 color: #6f7d8c;
-            }
-
-            body.dark .pool {
-                background: linear-gradient(180deg, #1a232a 0%, #131b21 100%);
             }
 
             body.dark .pool-header {
@@ -822,6 +961,14 @@
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 15 12 9 18 15"></polyline></svg>
     </button>
 
+    <!-- 长按模式切换按钮弹出的设置菜单 -->
+    <div id="theme-menu" class="theme-menu hidden" role="menu" aria-label="深色模式设置">
+        <div class="theme-menu-title">深色模式设置</div>
+        <button type="button" class="theme-menu-item" data-mode="time" role="menuitemradio">按时间自动切换</button>
+        <button type="button" class="theme-menu-item" data-mode="system" role="menuitemradio">跟随系统自动切换</button>
+        <button type="button" class="theme-menu-item" data-mode="manual" role="menuitemradio">手动切换</button>
+    </div>
+
     <script>
         // 页面和接口同源部署，用相对路径即可；本地 wrangler dev 也走同一个地址
         const API_BASE = '/api';
@@ -856,8 +1003,8 @@
         let timerId = null;
         let noticeCollapsedByUser = false; // 是否折叠公告（跨刷新保留）
 
-        function createCardElement(order) {
-            const card = document.createElement('div');
+        // 填充卡片内容与状态类（新建与原地更新共用）
+        function fillCardElement(card, order) {
             card.className = 'order-card';
             card.classList.add(`status-${order.status}`);
 
@@ -886,7 +1033,7 @@
                 card.appendChild(wrap);
             }
 
-            // 悬停气泡的逻辑：异常信息 优先于 “不是您的订单”；关注单本身不弹
+            // 悬停气泡：异常信息 优先于 “不是您的订单”；关注单本身不弹
             let tipText = null;
             if (order.is_abnormal) {
                 tipText = order.abnormal_description || DEFAULT_ABNORMAL_MSG;
@@ -899,8 +1046,73 @@
                 tip.textContent = tipText;
                 card.appendChild(tip);
             }
+        }
 
+        function createCardElement(order) {
+            const card = document.createElement('div');
+            fillCardElement(card, order);
+            card.setAttribute('data-id', String(order.id));
             return card;
+        }
+
+        // 单池同步：新卡片放大进场、移除卡片缩小退场、同一单只原地更新不重建
+        function syncPool(container, data, emptyText) {
+            if (!container || !container.children) return;
+
+            // 收集现有卡片（以 data-id 识别）
+            const existing = new Map();
+            for (let i = 0; i < container.children.length; i++) {
+                const child = container.children[i];
+                const id = child.getAttribute ? child.getAttribute('data-id') : null;
+                if (id != null) existing.set(id, child);
+            }
+
+            const desired = new Set(data.map(o => String(o.id)));
+
+            // 不再需要的卡片：先缩小淡出，再移除
+            existing.forEach((cardEl, id) => {
+                if (!desired.has(id)) {
+                    if (cardEl.classList) cardEl.classList.add('card-exit');
+                    setTimeout(() => { if (cardEl.remove) cardEl.remove(); }, 200);
+                }
+            });
+
+            // 新增 / 原地更新
+            data.forEach((order) => {
+                const id = String(order.id);
+                const card = existing.get(id);
+                if (card) {
+                    fillCardElement(card, order); // 同一张卡片更新，颜色/状态平滑过渡
+                } else {
+                    const fresh = createCardElement(order);
+                    if (fresh.classList) fresh.classList.add('card-enter');
+                    container.appendChild(fresh);
+                    if (fresh.addEventListener) {
+                        fresh.addEventListener('animationend', () => {
+                            if (fresh.classList) fresh.classList.remove('card-enter');
+                        }, { once: true });
+                    } else if (fresh.classList) {
+                        fresh.classList.remove('card-enter');
+                    }
+                }
+            });
+
+            // 空态处理
+            let emptyEl = null;
+            for (let i = 0; i < container.children.length; i++) {
+                const child = container.children[i];
+                if ((child.className || '').indexOf('empty-state') !== -1) { emptyEl = child; break; }
+            }
+            if (data.length === 0) {
+                if (!emptyEl) {
+                    const d = document.createElement('div');
+                    d.className = 'empty-state';
+                    d.textContent = emptyText;
+                    container.appendChild(d);
+                }
+            } else if (emptyEl && emptyEl.remove) {
+                emptyEl.remove();
+            }
         }
 
         function renderPools(orders) {
@@ -908,25 +1120,13 @@
             const pool2 = document.getElementById('pool2');
             const pool3 = document.getElementById('pool3');
 
-            pool1.innerHTML = '';
-            pool2.innerHTML = '';
-            pool3.innerHTML = '';
-
             const waitingOrders = orders.filter(o => o.status === 'waiting');
             const pickupOrders = orders.filter(o => o.status === 'ready_pickup');
             const deliveryOrders = orders.filter(o => o.status === 'pending_delivery' || o.status === 'delivered');
 
-            const renderGrid = (container, data, emptyText) => {
-                if (data.length === 0) {
-                    container.innerHTML = `<div class="empty-state">${emptyText}</div>`;
-                } else {
-                    data.forEach(order => container.appendChild(createCardElement(order)));
-                }
-            };
-
-            renderGrid(pool1, waitingOrders, '暂无排队订单');
-            renderGrid(pool2, pickupOrders, '暂无待取订单');
-            renderGrid(pool3, deliveryOrders, '暂无配送订单');
+            syncPool(pool1, waitingOrders, '暂无排队订单');
+            syncPool(pool2, pickupOrders, '暂无待取订单');
+            syncPool(pool3, deliveryOrders, '暂无配送订单');
 
             // 更新计数和排队提示
             document.getElementById('count-pool1').textContent = waitingOrders.length;
@@ -1184,8 +1384,14 @@
             }
         }
 
-        // ============ 深色模式：北京时间 18:00-08:00 自动，页脚图标手动切换 ============
-        let themeManuallySet = false;
+        // ============ 深色模式：按时间 / 跟随系统 / 手动，长按弹出设置 ============
+        const THEME_MODE_KEY = 'printqueue-theme-mode';
+        const THEME_VALUE_KEY = 'printqueue-theme';
+        let themeMode = 'system';      // time | system | manual（默认跟随系统）
+        let manualDark = false;
+        let themeMenuOpen = false;
+        let themePressTimer = null;
+        let themeSuppressClick = false;
 
         // 取北京时间的小时（设备不在东八区也能正确判断）
         function beijingHour() {
@@ -1204,44 +1410,167 @@
             return h >= 18 || h < 8; // 18:00 ~ 次日 08:00 为夜间深色
         }
 
+        function systemPrefersDark() {
+            try {
+                return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+            } catch (e) { return false; }
+        }
+
+        // 依据当前模式解析应当使用的主题
+        function resolveDark() {
+            if (themeMode === 'manual') return manualDark;
+            if (themeMode === 'system') return systemPrefersDark();
+            return isNightNow();
+        }
+
+        function syncMenuChecks() {
+            const menu = document.getElementById('theme-menu');
+            if (!menu) return;
+            menu.querySelectorAll('.theme-menu-item').forEach((el) => {
+                const active = el.getAttribute('data-mode') === themeMode;
+                el.classList.toggle('active', active);
+                el.setAttribute('aria-checked', active ? 'true' : 'false');
+            });
+        }
+
         function applyTheme(dark) {
             if (!document || !document.body) return;
             document.body.classList.toggle('dark', !!dark);
             const btn = document.getElementById('theme-toggle');
             if (btn) {
-                // 深色时显示太阳（点它回到浅色），浅色时显示月亮（点它进入深色）
+                // 深色显示太阳（点回浅色），浅色显示月亮（点进深色）
                 btn.textContent = dark ? '☀️' : '🌙';
                 btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
             }
+            syncMenuChecks();
+        }
+
+        function persistTheme() {
+            try {
+                window.localStorage.setItem(THEME_MODE_KEY, themeMode);
+                window.localStorage.setItem(THEME_VALUE_KEY, manualDark ? 'dark' : 'light');
+            } catch (e) { }
+        }
+
+        function setThemeMode(mode) {
+            themeMode = mode;
+            if (mode === 'manual' && document.body) {
+                manualDark = document.body.classList.contains('dark');
+            }
+            persistTheme();
+            applyTheme(resolveDark());
+        }
+
+        // 把菜单定位到按钮左侧（类似右键菜单）
+        function positionMenu() {
+            const menu = document.getElementById('theme-menu');
+            const btn = document.getElementById('theme-toggle');
+            if (!menu || !btn) return;
+            const r = btn.getBoundingClientRect();
+            const mw = menu.offsetWidth || 210;
+            const mh = menu.offsetHeight || 160;
+            let left = r.left - mw - 10;              // 弹在按钮左边
+            let top = r.top + r.height / 2 - mh / 2;  // 垂直居中
+            left = Math.max(8, left);
+            top = Math.max(8, Math.min(top, (window.innerHeight || 0) - mh - 8));
+            menu.style.left = left + 'px';
+            menu.style.top = top + 'px';
+        }
+
+        function openThemeMenu() {
+            const menu = document.getElementById('theme-menu');
+            if (!menu) return;
+            syncMenuChecks();
+            menu.classList.remove('hidden');
+            themeMenuOpen = true;
+            positionMenu();
+            if (typeof requestAnimationFrame !== 'undefined') {
+                requestAnimationFrame(() => { if (themeMenuOpen) positionMenu(); });
+            }
+        }
+
+        function closeThemeMenu() {
+            const menu = document.getElementById('theme-menu');
+            if (menu) menu.classList.add('hidden');
+            themeMenuOpen = false;
         }
 
         function initTheme() {
             if (typeof window === 'undefined') return;
-            let saved = null;
-            try { saved = window.localStorage.getItem('printqueue-theme'); } catch (e) { saved = null; }
 
-            if (saved === 'dark' || saved === 'light') {
-                themeManuallySet = true;
-                applyTheme(saved === 'dark');
-            } else {
-                applyTheme(isNightNow());
-            }
+            let mode = null, value = null;
+            try {
+                mode = window.localStorage.getItem(THEME_MODE_KEY);
+                value = window.localStorage.getItem(THEME_VALUE_KEY);
+            } catch (e) { }
+            if (mode === 'time' || mode === 'system' || mode === 'manual') themeMode = mode;
+            if (value === 'dark') manualDark = true;
+            else if (value === 'light') manualDark = false;
+
+            applyTheme(resolveDark());
 
             const btn = document.getElementById('theme-toggle');
+            const menu = document.getElementById('theme-menu');
+
             if (btn) {
+                btn.addEventListener('pointerdown', () => {
+                    themeSuppressClick = false;
+                    clearTimeout(themePressTimer);
+                    // 长按 500ms 弹出设置菜单
+                    themePressTimer = setTimeout(() => {
+                        themeSuppressClick = true;
+                        openThemeMenu();
+                    }, 500);
+                });
+                const cancelPress = () => { clearTimeout(themePressTimer); themePressTimer = null; };
+                btn.addEventListener('pointerup', cancelPress);
+                btn.addEventListener('pointerleave', cancelPress);
+                btn.addEventListener('pointercancel', cancelPress);
+                btn.addEventListener('contextmenu', (e) => e.preventDefault());
+
                 btn.addEventListener('click', () => {
+                    if (themeSuppressClick) { themeSuppressClick = false; return; }
+                    if (themeMenuOpen) { closeThemeMenu(); return; }
+                    // 短按 = 手动切换，并记住手动值
                     const next = !document.body.classList.contains('dark');
+                    themeMode = 'manual';
+                    manualDark = next;
+                    persistTheme();
                     applyTheme(next);
-                    themeManuallySet = true;
-                    try { window.localStorage.setItem('printqueue-theme', next ? 'dark' : 'light'); } catch (e) { }
                 });
             }
+
+            if (menu) {
+                menu.addEventListener('click', (e) => {
+                    const item = e.target && e.target.closest ? e.target.closest('.theme-menu-item') : null;
+                    if (!item) return;
+                    setThemeMode(item.getAttribute('data-mode'));
+                    closeThemeMenu();
+                });
+            }
+
+            // 点击空白处关闭菜单
+            document.addEventListener('pointerdown', (e) => {
+                if (!themeMenuOpen) return;
+                if (menu && menu.contains(e.target)) return;
+                if (btn && btn.contains(e.target)) return;
+                closeThemeMenu();
+            });
+
+            // 系统主题变化时，system 模式自动跟随
+            try {
+                const mq = window.matchMedia('(prefers-color-scheme: dark)');
+                if (mq && mq.addEventListener) {
+                    mq.addEventListener('change', () => { if (themeMode === 'system') applyTheme(resolveDark()); });
+                }
+            } catch (e) { }
         }
 
-        // 页面长时间常驻时，若用户没手动选过，按时间自动切换
+        // 页面常驻时：time/system 模式下按当前条件自动更新
         function refreshAutoTheme() {
-            if (themeManuallySet || !document || !document.body) return;
-            const dark = isNightNow();
+            if (themeMode === 'manual') return;
+            if (!document || !document.body) return;
+            const dark = resolveDark();
             if (document.body.classList.contains('dark') !== dark) {
                 applyTheme(dark);
             }
