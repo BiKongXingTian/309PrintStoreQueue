@@ -120,7 +120,7 @@
             position: relative;
             overflow: hidden;
             line-height: 24px; /* 与横幅固定行高一致 */
-            white-space: pre-line; /* 让 \n 生效换行 */
+            white-space: normal; /* 换行交给 .notice-text，避免标记缩进产生空行 */
             word-break: break-word;
             max-height: 1000px; /* 展开态的显式上限，保证过渡动画可用 */
             transition: max-height 0.5s ease;
@@ -150,6 +150,7 @@
 
         .notice-text {
             display: block;
+            white-space: pre-line; /* 公告里的 \n 换行 */
         }
 
         .notice-toggle {
@@ -525,11 +526,34 @@
 
         /* 页脚小字 */
         .footer {
-            text-align: center;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
             color: #95A5A6;
             font-size: 12px;
             margin: 30px auto 10px auto;
         }
+
+        /* 深色/浅色模式手动切换按钮（太阳/月亮图标） */
+        .theme-toggle {
+            border: none;
+            background: transparent;
+            cursor: pointer;
+            font-size: 16px;
+            line-height: 1;
+            padding: 2px 5px;
+            border-radius: 6px;
+            outline: none;
+            -webkit-tap-highlight-color: transparent;
+            opacity: 0.8;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+        }
+
+            .theme-toggle:hover {
+                opacity: 1;
+                transform: scale(1.12);
+            }
 
         /* 异常卡片悬停时展示的气泡提示 */
         .order-tip {
@@ -599,6 +623,116 @@
                 opacity: 1;
             }
         }
+
+        /* ================= 深色模式 ================= */
+        body.dark {
+            --bg-color: #0e1418;
+            --text-dark: #e8eef4; /* 卡片/正文文字在深色下改为浅色 */
+            --text-light: #ffffff;
+            --card-shadow: 0 4px 10px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.45);
+            /* 状态卡片用低饱和深色底，保证浅色文字清晰可读 */
+            --color-waiting: #3d3a1c;
+            --color-pending: #1c3346;
+            --color-ready: #1e3b2b;
+            --color-urgent: #4a2233;
+            --color-abnormal: #6e1b1b;
+            background-color: var(--bg-color);
+            color: #e8eef4;
+        }
+
+            body.dark header h1 {
+                color: #e8eef4;
+            }
+
+            body.dark header p {
+                color: #93a1b0;
+            }
+
+            body.dark #last-updated {
+                color: #6f7d8c;
+            }
+
+            body.dark .pool {
+                background: linear-gradient(180deg, #1a232a 0%, #131b21 100%);
+            }
+
+            body.dark .pool-header {
+                border-bottom-color: #28343d;
+            }
+
+            body.dark .pool-count {
+                background: #28343d;
+                color: #b9c6d2;
+            }
+
+            body.dark .queue-info,
+            body.dark .pickup-note {
+                color: #8b98a5;
+            }
+
+            body.dark .queue-info span {
+                color: #f0a85c;
+            }
+
+            body.dark .empty-state {
+                color: #5d6b78;
+            }
+
+            body.dark .order-status {
+                background: rgba(0, 0, 0, 0.3);
+                color: inherit;
+            }
+
+            body.dark .order-card.focused {
+                border-color: #ff8a3d;
+                box-shadow: 0 6px 18px rgba(255, 138, 61, 0.45);
+            }
+
+            body.dark .focus-card {
+                background: #1a232a;
+            }
+
+            body.dark .focus-label,
+            body.dark .focus-sub {
+                color: #93a1b0;
+            }
+
+            body.dark .focus-id {
+                color: #e8eef4;
+            }
+
+            /* 公告横幅：深色下改成克制的深红/深琥珀 */
+            body.dark .status-rest {
+                background-color: #3a1f22;
+                color: #ffb4b4;
+                border-color: #5c2a2f;
+            }
+
+            body.dark .status-notice {
+                background-color: #3a2a17;
+                color: #ffcf8a;
+                border-color: #5c4326;
+            }
+
+            body.dark .notice-clamp::after {
+                background: linear-gradient(180deg, transparent, #3a2a17);
+            }
+
+            body.dark .notice-toggle {
+                color: #ffcf8a;
+            }
+
+            body.dark .footer {
+                color: #6f7d8c;
+            }
+
+            body.dark .server-error-msg {
+                color: #ff7b7b;
+            }
+
+            body.dark .back-top {
+                background: rgba(58, 74, 88, 0.9);
+            }
     </style>
 </head>
 <body>
@@ -677,8 +811,11 @@
         </div>
     </div>
 
-    <!-- 页脚提示 -->
-    <footer class="footer">本网页仅用于查看营业状态，不进行下单或支付。</footer>
+    <!-- 页脚提示 + 深色模式手动切换 -->
+    <footer class="footer">
+        <span>本网页仅用于查看营业状态，不进行下单或支付。</span>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="切换深色/浅色模式" title="切换深色/浅色模式">🌙</button>
+    </footer>
 
     <!-- 回到顶部按钮（手机端） -->
     <button id="back-top" class="back-top hidden" aria-label="回到顶部">
@@ -985,6 +1122,7 @@
                 renderPools(latestOrders);
                 renderFocus(latestOrders);
                 renderNotice(latestSettings);
+                refreshAutoTheme(); // 若未手动切换，页面常驻时也会在 18:00/08:00 自动换肤
 
                 const stamp = new Date().toLocaleTimeString('zh-CN', { hour12: false });
                 document.getElementById('last-updated').textContent = '· 最近更新 ' + stamp;
@@ -1045,6 +1183,71 @@
                 }
             }
         }
+
+        // ============ 深色模式：北京时间 18:00-08:00 自动，页脚图标手动切换 ============
+        let themeManuallySet = false;
+
+        // 取北京时间的小时（设备不在东八区也能正确判断）
+        function beijingHour() {
+            try {
+                const s = new Intl.DateTimeFormat('en-US', {
+                    timeZone: 'Asia/Shanghai', hour: '2-digit', hour12: false
+                }).format(new Date());
+                return Number(String(s).replace(/\D/g, ''));
+            } catch (e) {
+                return new Date().getHours();
+            }
+        }
+
+        function isNightNow() {
+            const h = beijingHour();
+            return h >= 18 || h < 8; // 18:00 ~ 次日 08:00 为夜间深色
+        }
+
+        function applyTheme(dark) {
+            if (!document || !document.body) return;
+            document.body.classList.toggle('dark', !!dark);
+            const btn = document.getElementById('theme-toggle');
+            if (btn) {
+                // 深色时显示太阳（点它回到浅色），浅色时显示月亮（点它进入深色）
+                btn.textContent = dark ? '☀️' : '🌙';
+                btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+            }
+        }
+
+        function initTheme() {
+            if (typeof window === 'undefined') return;
+            let saved = null;
+            try { saved = window.localStorage.getItem('printqueue-theme'); } catch (e) { saved = null; }
+
+            if (saved === 'dark' || saved === 'light') {
+                themeManuallySet = true;
+                applyTheme(saved === 'dark');
+            } else {
+                applyTheme(isNightNow());
+            }
+
+            const btn = document.getElementById('theme-toggle');
+            if (btn) {
+                btn.addEventListener('click', () => {
+                    const next = !document.body.classList.contains('dark');
+                    applyTheme(next);
+                    themeManuallySet = true;
+                    try { window.localStorage.setItem('printqueue-theme', next ? 'dark' : 'light'); } catch (e) { }
+                });
+            }
+        }
+
+        // 页面长时间常驻时，若用户没手动选过，按时间自动切换
+        function refreshAutoTheme() {
+            if (themeManuallySet || !document || !document.body) return;
+            const dark = isNightNow();
+            if (document.body.classList.contains('dark') !== dark) {
+                applyTheme(dark);
+            }
+        }
+
+        initTheme();
 
         // 首屏先渲染空态，随后由 tick 填充真实数据
         renderPools([]);
