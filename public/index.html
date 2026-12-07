@@ -545,10 +545,10 @@
                 display: inline-block;
                 background: #D32F2F;
                 color: #fff;
-                font-size: 16px;
+                font-size: 30px;
                 font-weight: 800;
-                padding: 5px 16px;
-                border-radius: 10px;
+                padding: 6px 26px;
+                border-radius: 12px;
                 margin-top: 10px;
             }
 
@@ -699,7 +699,7 @@
             transform: translateX(-50%);
             top: 100%;
             margin-top: 8px;
-            background: rgba(33, 33, 33, 0.95);
+            background: rgba(33, 33, 33, 0.8);
             color: #fff;
             font-size: 12px;
             font-weight: 500;
@@ -707,7 +707,7 @@
             padding: 7px 12px;
             border-radius: 8px;
             width: max-content;
-            max-width: 120px; /* 收窄上限，避免放大后超出屏幕侧边 */
+            max-width: 120px; 
             text-align: center;
             white-space: normal;
             overflow-wrap: break-word;
@@ -985,9 +985,9 @@
             <span id="rest-text">当前为非营业时间，店铺正在休息中。</span>
         </div>
 
-        <!-- 异常公告横幅：支持 \n 换行；手机端超过 3 行时右侧出现折叠按钮 -->
+        <!-- 公告横幅：支持 \n 换行；手机端超过 3 行时右侧出现折叠按钮 -->
         <div id="notice-banner" class="notice-banner status-notice hidden">
-            <span class="notice-icon">⚠️</span>
+            <span class="notice-icon">ℹ️</span>
             <div class="notice-main">
                 <div class="notice-clamp" id="notice-clamp">
                     <span class="notice-text" id="notice-text">公告内容</span>
@@ -1016,7 +1016,7 @@
         <!-- 池子1：排队池 (面积更大) -->
         <div class="pool">
             <div class="pool-header">
-                <h2 class="pool-title">📋 排队订单列表</h2>
+                <h2 class="pool-title">📋 排队中订单</h2>
                 <span class="pool-count" id="count-pool1">0</span>
             </div>
             <div class="queue-info">当前 <span id="queue-count">0</span> 个订单正在排队</div>
@@ -1285,7 +1285,7 @@
 
             if (!order) {
                 idEl.textContent = '订单 ' + FOCUS_ORDER_ID + '（查找中）';
-                statusEl.textContent = '…';
+                statusEl.textContent = 'OvO';
                 subEl.textContent = '暂时没有找到该订单，可能是尚未生成…';
                 return;
             }
@@ -1405,7 +1405,7 @@
                     poolErrors.forEach((el) => el.classList.remove('hidden'));
                 } else {
                     errorEl.textContent = failCount > 1
-                        ? `⚠️ 与服务器连接中断，正在自动重试（第 ${failCount} 次）…当前显示的是最后一次成功获取的数据`
+                        ? `⚠️ 与服务器连接中断，正在自动重试（第 ${failCount} 次）…`
                         : '⚠️ 与服务器连接异常，正在重试…';
                     poolErrors.forEach((el) => el.classList.add('hidden'));
                 }
