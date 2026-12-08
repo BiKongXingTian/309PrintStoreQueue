@@ -69,26 +69,29 @@
             flex-direction: column;
         }
 
-        /* 通用横幅样式：展开高度由 JS 写入 max-height，出现/消失时带动下方内容平滑位移 */
+        /* 通用横幅：外层只负责高度动画，内层负责内边距与配色（这样收起时高度能真正归零） */
         .notice-banner {
-            padding: 12px 18px;
-            border-radius: 12px;
-            font-size: 15px;
-            font-weight: 600;
-            line-height: 24px; /* 固定行高，保证单行时与非营业提示等高 */
-            display: flex;
-            align-items: center;
-            gap: 10px;
             margin-bottom: 10px;
+            border-radius: 12px;
             overflow: hidden;
             box-shadow: var(--card-shadow);
             transition: max-height 0.42s cubic-bezier(0.4, 0, 0.2, 1),
                         opacity 0.3s ease,
                         margin-bottom 0.42s cubic-bezier(0.4, 0, 0.2, 1),
-                        transform 0.42s cubic-bezier(0.4, 0, 0.2, 1),
-                        background-color 0.35s ease,
-                        color 0.35s ease;
+                        transform 0.42s cubic-bezier(0.4, 0, 0.2, 1);
             -webkit-tap-highlight-color: transparent;
+        }
+
+        .notice-banner-inner {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px 18px;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 600;
+            line-height: 24px; /* 固定行高，保证单行时与非营业提示等高 */
+            transition: background-color 0.35s ease, color 0.35s ease;
         }
 
             /* 收起态：高度与间距由 JS 置零，这里负责淡出与轻微上移 */
@@ -670,9 +673,21 @@
         /* 手机端空间不足时，异常说明单独成栏显示在焦点卡下方（桌面端隐藏，说明仍在卡片内） */
         .focus-abnormal-panel {
             display: none;
+            margin-top: 10px;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: var(--card-shadow);
+            transition: max-height 0.42s cubic-bezier(0.4, 0, 0.2, 1),
+                        opacity 0.3s ease,
+                        margin-top 0.42s cubic-bezier(0.4, 0, 0.2, 1),
+                        transform 0.42s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        /* 内层承载内边距与配色，外层只做高度动画，收起时高度可真正为 0 */
+        .focus-abnormal-inner {
+            display: flex;
             align-items: flex-start;
             gap: 8px;
-            margin-top: 10px;
             padding: 12px 16px;
             border-radius: 12px;
             background: #FFEBEE;
@@ -681,19 +696,13 @@
             font-size: 14px;
             font-weight: 600;
             line-height: 1.55;
-            box-shadow: var(--card-shadow);
-            overflow: hidden;
-            transition: max-height 0.42s cubic-bezier(0.4, 0, 0.2, 1),
-                        opacity 0.3s ease,
-                        margin-top 0.42s cubic-bezier(0.4, 0, 0.2, 1),
-                        transform 0.42s cubic-bezier(0.4, 0, 0.2, 1),
-                        background-color 0.35s ease,
-                        color 0.35s ease;
+            transition: background-color 0.35s ease, color 0.35s ease, border-color 0.35s ease;
         }
 
             .focus-abnormal-panel.is-collapsed {
                 opacity: 0;
                 transform: translateY(-4px);
+                margin-top: 0; /* 默认收起时不占间距，避免焦点卡与池子之间多出一段空白 */
                 pointer-events: none;
             }
 
@@ -717,7 +726,7 @@
 
         @media (max-width: 600px) {
             .focus-abnormal-panel {
-                display: flex;
+                display: block;
             }
         }
 
@@ -1185,7 +1194,7 @@
                 color: #9fb0be;
             }
 
-            body.dark .focus-abnormal-panel {
+            body.dark .focus-abnormal-inner {
                 background: #3a1f22;
                 color: #ffb4b4;
                 border-color: #5c2a2f;
@@ -1254,21 +1263,25 @@
     <!-- 全局通知区域：包含休息提示和异常公告 -->
     <div class="notices-area">
         <!-- 休息提示横幅 -->
-        <div id="rest-banner" class="notice-banner status-rest is-collapsed" style="max-height: 0px;" aria-hidden="true">
-            <span class="notice-icon">🌙</span>
-            <span id="rest-text">当前为非营业时间，店铺正在休息中。</span>
+        <div id="rest-banner" class="notice-banner is-collapsed" style="max-height: 0px;" aria-hidden="true">
+            <div class="notice-banner-inner status-rest">
+                <span class="notice-icon">🌙</span>
+                <span id="rest-text">当前为非营业时间，店铺正在休息中。</span>
+            </div>
         </div>
 
         <!-- 公告横幅：支持 \n 换行；手机端超过 3 行时右侧出现折叠按钮 -->
-        <div id="notice-banner" class="notice-banner status-notice is-collapsed" style="max-height: 0px;" aria-hidden="true">
-            <span class="notice-icon">ℹ️</span>
-            <div class="notice-main">
-                <div class="notice-clamp" id="notice-clamp">
-                    <span class="notice-text" id="notice-text">公告内容</span>
+        <div id="notice-banner" class="notice-banner is-collapsed" style="max-height: 0px;" aria-hidden="true">
+            <div class="notice-banner-inner status-notice">
+                <span class="notice-icon">ℹ️</span>
+                <div class="notice-main">
+                    <div class="notice-clamp" id="notice-clamp">
+                        <span class="notice-text" id="notice-text">公告内容</span>
+                    </div>
+                    <button type="button" id="notice-toggle" class="notice-toggle hidden" aria-label="折叠或展开公告">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>
+                    </button>
                 </div>
-                <button type="button" id="notice-toggle" class="notice-toggle hidden" aria-label="折叠或展开公告">
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>
-                </button>
             </div>
         </div>
     </div>
@@ -1291,9 +1304,11 @@
             <div class="focus-status" id="focus-status">—</div>
         </div>
         <!-- 手机端单独的异常说明栏：出现/消失带动下方内容平滑移动 -->
-        <div id="focus-abnormal-panel" class="focus-abnormal-panel is-collapsed" style="max-height: 0px;" aria-hidden="true">
-            <span class="focus-abnormal-icon">⚠️</span>
-            <div class="focus-abnormal-text" id="focus-abnormal-text"></div>
+        <div id="focus-abnormal-panel" class="focus-abnormal-panel is-collapsed" style="max-height: 0px; margin-top: 0px;" aria-hidden="true">
+            <div class="focus-abnormal-inner">
+                <span class="focus-abnormal-icon">⚠️</span>
+                <div class="focus-abnormal-text" id="focus-abnormal-text"></div>
+            </div>
         </div>
     </div>
 
