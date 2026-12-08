@@ -8,6 +8,10 @@
         /* 注册池子渐变所用的颜色变量，使其在深浅色切换时能平滑过渡 */
         @property --pool-a { syntax: '<color>'; inherits: false; initial-value: #FFFFFF; }
         @property --pool-b { syntax: '<color>'; inherits: false; initial-value: #EEF4F1; }
+        /* 关注订单卡的状态渐变色，注册后可在状态切换时平滑过渡 */
+        @property --focus-a { syntax: '<color>'; inherits: false; initial-value: #F3F6F5; }
+        @property --focus-b { syntax: '<color>'; inherits: false; initial-value: #E8EFEC; }
+        @property --focus-base { syntax: '<color>'; inherits: false; initial-value: #FFFFFF; }
         :root {
             --pool-a: #FFFFFF;
             --pool-b: #EEF4F1;
@@ -60,13 +64,12 @@
         /* 公告容器区域 */
         .notices-area {
             max-width: 1400px;
-            margin: 0 auto 20px auto;
+            margin: 0 auto;
             display: flex;
             flex-direction: column;
-            gap: 10px;
         }
 
-        /* 通用横幅样式 */
+        /* 通用横幅样式：展开高度由 JS 写入 max-height，出现/消失时带动下方内容平滑位移 */
         .notice-banner {
             padding: 12px 18px;
             border-radius: 12px;
@@ -76,13 +79,23 @@
             display: flex;
             align-items: center;
             gap: 10px;
+            margin-bottom: 10px;
+            overflow: hidden;
             box-shadow: var(--card-shadow);
-            transition: all 0.3s ease;
+            transition: max-height 0.42s cubic-bezier(0.4, 0, 0.2, 1),
+                        opacity 0.3s ease,
+                        margin-bottom 0.42s cubic-bezier(0.4, 0, 0.2, 1),
+                        transform 0.42s cubic-bezier(0.4, 0, 0.2, 1),
+                        background-color 0.35s ease,
+                        color 0.35s ease;
             -webkit-tap-highlight-color: transparent;
         }
 
-            .notice-banner.hidden {
-                display: none;
+            /* 收起态：高度与间距由 JS 置零，这里负责淡出与轻微上移 */
+            .notice-banner.is-collapsed {
+                opacity: 0;
+                transform: translateY(-6px);
+                pointer-events: none;
             }
 
             /* 可折叠时整条公告可点击 */
@@ -318,16 +331,19 @@
             }
 
         .cards-grid {
+            /* 单张卡片宽度与卡片间距，加急卡片按“两张卡 + 一个间距”计算 */
+            --card-width: 120px;
+            --card-gap: 15px;
             display: flex;
             flex-wrap: wrap;
-            gap: 15px;
+            gap: var(--card-gap);
             align-content: flex-start;
             flex: 1;
         }
 
         /* 卡片样式调整 */
         .order-card {
-            width: 120px;
+            width: var(--card-width);
             height: 100px;
             border-radius: 12px;
             display: flex;
@@ -335,7 +351,7 @@
             align-items: center;
             justify-content: center;
             box-shadow: var(--card-shadow);
-            transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.2s ease, background-color 0.35s ease, color 0.35s ease;
+            transition: width 0.34s cubic-bezier(0.4, 0, 0.2, 1), transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.2s ease, background-color 0.35s ease, color 0.35s ease;
             cursor: default;
             position: relative;
             overflow: visible;
@@ -424,6 +440,11 @@
             color: var(--text-dark) !important;
         }
 
+        /* 加急卡片占两格：宽度 = 2 张普通卡 + 1 个间距；min() 保证窄屏不溢出容器 */
+        .order-card.is-urgent {
+            width: min(calc(var(--card-width) * 2 + var(--card-gap)), 100%);
+        }
+
         .is-abnormal {
             background-color: var(--color-abnormal) !important;
             color: var(--text-light) !important;
@@ -482,80 +503,225 @@
         /* 深浅色切换时，文字与背景做平滑过渡 */
         body,
         .pool-title, .pool-count, .queue-info, .queue-info span, .pickup-note,
-        .empty-state, .order-status, .focus-card, .focus-label, .focus-id, .focus-sub,
-        .focus-status, .footer, .notice-icon, .notice-text {
+        .empty-state, .order-status, .focus-card, .focus-rail, .focus-id,
+        .focus-status, .focus-chip, .focus-sub,
+        .footer, .notice-icon, .notice-text {
             transition: background-color 0.35s ease, color 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
         }
 
-        /* 重点关注订单：URL 带 ?order= 单号时高亮显示 */
+        /* 重点关注订单：参考设计稿的横向状态卡（左侧竖排标签 + 大号单号 + 状态色渐变） */
         .focus-area {
             max-width: 1400px;
             margin: 0 auto 20px auto;
-            display: flex;
-            justify-content: center;
         }
 
             .focus-area.hidden {
                 display: none;
             }
 
-        .focus-card {
-            width: 100%;
-            text-align: center;
-            background: #FFFFFF;
-            border-radius: 16px;
-            padding: 22px 28px;
-            box-shadow: var(--card-shadow);
+            /* 首次出现时的入场动画 */
+            .focus-area:not(.hidden) .focus-card {
+                animation: focusCardIn 0.45s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+            }
+
+        @keyframes focusCardIn {
+            from { opacity: 0; transform: translateY(-10px) scale(0.985); }
+            to { opacity: 1; transform: none; }
         }
 
-        .focus-label {
-            font-size: 14px;
+        .focus-card {
+            --focus-base: #FFFFFF;
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 22px;
+            min-height: 150px;
+            padding: 26px 34px 26px 0;
+            border-radius: 22px;
+            /* 从左到右由白过渡到状态色，状态变化时通过 --focus-a/--focus-b 平滑过渡 */
+            background: linear-gradient(102deg, var(--focus-base) 0%, var(--focus-a) 36%, var(--focus-b) 100%);
+            box-shadow: 0 8px 22px rgba(0, 0, 0, 0.07), 0 2px 6px rgba(0, 0, 0, 0.05);
+            transition: --focus-base 0.35s ease, --focus-a 0.55s ease, --focus-b 0.55s ease, box-shadow 0.35s ease;
+            overflow: hidden;
+        }
+
+            /* 订单状态 → 卡片渐变色 */
+            .focus-card.state-waiting { --focus-a: #FFF9D9; --focus-b: #FFEDA6; }
+            .focus-card.state-pending_delivery { --focus-a: #E3F0FC; --focus-b: #C4E0F9; }
+            .focus-card.state-ready_pickup,
+            .focus-card.state-delivered { --focus-a: #E6F2E8; --focus-b: #C3E5CB; }
+            .focus-card.state-unknown { --focus-a: #F1F4F6; --focus-b: #E4EAEE; }
+
+        /* 左侧竖排“您的订单”标签条 */
+        .focus-rail {
+            flex: none;
+            align-self: stretch;
+            width: 38px;
+            margin: 10px;
+            border-radius: 10px;
+            background: rgba(0, 0, 0, 0.055);
+            color: #4A5A64;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 13px;
             font-weight: 700;
-            color: #7F8C8D;
             letter-spacing: 3px;
-            margin-bottom: 6px;
+            writing-mode: vertical-rl;
+            text-orientation: upright;
+            user-select: none;
+            -webkit-user-select: none;
+            transition: background-color 0.35s ease, color 0.35s ease;
+        }
+
+        .focus-main {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            align-items: center;
+            gap: 26px;
         }
 
         .focus-id {
-            font-size: 34px;
+            font-size: clamp(34px, 5.2vw, 64px);
             font-weight: 800;
+            line-height: 1;
             letter-spacing: 1px;
-            color: #2C3E50;
+            color: #111111;
+            font-variant-numeric: tabular-nums;
+            transition: color 0.35s ease;
         }
 
-        .focus-status {
-            display: inline-block;
-            font-size: 30px;
-            font-weight: 800;
-            margin-top: 10px;
-            padding: 6px 26px;
-            border-radius: 12px;
-        }
-
-        /* 状态后面追加的“订单异常”红色徽标 */
-        .focus-status-row {
+        .focus-meta {
             display: flex;
-            justify-content: center;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 8px;
+            min-width: 0;
+        }
+
+        .focus-chips {
+            display: flex;
             align-items: center;
             flex-wrap: wrap;
             gap: 10px;
         }
 
-            .focus-abnormal-badge {
-                display: inline-block;
-                background: #D32F2F;
-                color: #fff;
-                font-size: 30px;
-                font-weight: 800;
-                padding: 6px 26px;
-                border-radius: 12px;
-                margin-top: 10px;
-            }
+        .focus-chip {
+            display: inline-block;
+            font-size: 16px;
+            font-weight: 500;
+            line-height: 1;
+            padding: 9px 18px;
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.07);
+            color: #333333;
+            white-space: nowrap;
+            transition: background-color 0.35s ease, color 0.35s ease;
+        }
+
+        .focus-chip-abnormal {
+            background: #D32F2F;
+            color: #FFFFFF;
+        }
+
+        .focus-chip-urgent {
+            background: #E91E63;
+            color: #FFFFFF;
+        }
 
         .focus-sub {
-            font-size: 15px;
-            color: #7F8C8D;
-            margin-top: 10px;
+            font-size: 13px;
+            line-height: 1.55;
+            color: #5F6B73;
+            max-width: 320px;
+            align-self: center;
+            text-align: center;
+            word-break: break-word;
+            transition: color 0.35s ease;
+        }
+
+            .focus-sub:empty {
+                display: none;
+            }
+
+        .focus-status {
+            flex: none;
+            margin-left: auto;
+            font-size: clamp(28px, 5vw, 60px);
+            font-weight: 800;
+            letter-spacing: 1px;
+            color: #111111;
+            text-align: right;
+            transition: color 0.35s ease;
+        }
+
+        /* 单号/状态文字切换时的轻微弹跳，避免硬切 */
+        @keyframes focusBump {
+            0% { opacity: 0.35; transform: scale(0.92); }
+            60% { opacity: 1; transform: scale(1.05); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+
+        .focus-bump {
+            animation: focusBump 0.42s cubic-bezier(0.2, 0.8, 0.3, 1);
+        }
+
+        /* 手机端：改为两行网格（单号+状态 / 角标+说明），避免横向溢出 */
+        @media (max-width: 600px) {
+            .focus-card {
+                display: grid;
+                grid-template-columns: auto minmax(0, 1fr) auto;
+                grid-template-areas:
+                    "rail id status"
+                    "rail meta meta";
+                column-gap: 10px;
+                row-gap: 8px;
+                align-items: center;
+                min-height: 0;
+                padding: 12px 14px 14px 0;
+                border-radius: 16px;
+            }
+
+            .focus-rail {
+                grid-area: rail;
+                width: 26px;
+                margin: 2px 3px 2px 6px;
+                font-size: 11px;
+                letter-spacing: 2px;
+                border-radius: 8px;
+            }
+
+            /* 让内部两个子项直接成为网格项，参与上面的 grid 区域布局 */
+            .focus-main {
+                display: contents;
+            }
+
+            .focus-id {
+                grid-area: id;
+                font-size: clamp(28px, 8.6vw, 40px);
+            }
+
+            .focus-meta {
+                grid-area: meta;
+            }
+
+            .focus-chip {
+                font-size: 12px;
+                padding: 6px 10px;
+                border-radius: 6px;
+            }
+
+            .focus-sub {
+                font-size: 11.5px;
+                max-width: none;
+                text-align: left;
+            }
+
+            .focus-status {
+                grid-area: status;
+                font-size: clamp(22px, 7vw, 34px);
+            }
         }
 
         /* 页脚小字 */
@@ -904,17 +1070,62 @@
                 box-shadow: 0 6px 18px rgba(255, 138, 61, 0.45);
             }
 
+            /* 关注订单卡：深色下用深底 + 低亮度状态色，保证与浅色模式同构 */
             body.dark .focus-card {
-                background: #1a232a;
+                --focus-base: #1a232a;
+                --focus-a: #202b33;
+                --focus-b: #26343d;
+                box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.35);
             }
 
-            body.dark .focus-label,
+            body.dark .focus-card.state-waiting {
+                --focus-a: #322d18;
+                --focus-b: #453d1e;
+            }
+
+            body.dark .focus-card.state-pending_delivery {
+                --focus-a: #1d2c39;
+                --focus-b: #233c52;
+            }
+
+            body.dark .focus-card.state-ready_pickup,
+            body.dark .focus-card.state-delivered {
+                --focus-a: #1e3027;
+                --focus-b: #263f31;
+            }
+
+            body.dark .focus-card.state-unknown {
+                --focus-a: #1f282f;
+                --focus-b: #26323a;
+            }
+
+            body.dark .focus-rail {
+                background: rgba(255, 255, 255, 0.07);
+                color: #9fb0be;
+            }
+
+            body.dark .focus-id,
+            body.dark .focus-status {
+                color: #f2f7fb;
+            }
+
+            body.dark .focus-chip {
+                background: rgba(255, 255, 255, 0.1);
+                color: #dfe8f0;
+            }
+
+            body.dark .focus-chip-abnormal {
+                background: #b3261e;
+                color: #FFFFFF;
+            }
+
+            body.dark .focus-chip-urgent {
+                background: #b0194e;
+                color: #FFFFFF;
+            }
+
             body.dark .focus-sub {
-                color: #93a1b0;
-            }
-
-            body.dark .focus-id {
-                color: #e8eef4;
+                color: #9fb0be;
             }
 
             /* 公告横幅：深色下改成克制的深红/深琥珀 */
@@ -980,13 +1191,13 @@
     <!-- 全局通知区域：包含休息提示和异常公告 -->
     <div class="notices-area">
         <!-- 休息提示横幅 -->
-        <div id="rest-banner" class="notice-banner status-rest hidden">
+        <div id="rest-banner" class="notice-banner status-rest is-collapsed" style="max-height: 0px;" aria-hidden="true">
             <span class="notice-icon">🌙</span>
             <span id="rest-text">当前为非营业时间，店铺正在休息中。</span>
         </div>
 
         <!-- 公告横幅：支持 \n 换行；手机端超过 3 行时右侧出现折叠按钮 -->
-        <div id="notice-banner" class="notice-banner status-notice hidden">
+        <div id="notice-banner" class="notice-banner status-notice is-collapsed" style="max-height: 0px;" aria-hidden="true">
             <span class="notice-icon">ℹ️</span>
             <div class="notice-main">
                 <div class="notice-clamp" id="notice-clamp">
@@ -999,16 +1210,22 @@
         </div>
     </div>
 
-    <!-- 重点关注订单：URL 带 ?order=单号 时显示，放大字号高亮该订单状态 -->
+    <!-- 重点关注订单：URL 带 ?order=单号 时显示，参考设计稿的横向状态卡 -->
     <div id="focus-area" class="focus-area hidden">
-        <div class="focus-card">
-            <div class="focus-label">您的订单</div>
-            <div><span class="focus-id" id="focus-id"></span></div>
-            <div class="focus-status-row">
-                <div id="focus-status" class="focus-status">—</div>
-                <span id="focus-abnormal-badge" class="focus-abnormal-badge" style="display:none;">⚠️ 订单异常</span>
+        <div id="focus-card" class="focus-card state-unknown">
+            <div class="focus-rail">您的订单</div>
+            <div class="focus-main">
+                <div class="focus-id" id="focus-id">—</div>
+                <div class="focus-meta">
+                    <div class="focus-chips">
+                        <span class="focus-chip" id="focus-type">自取单</span>
+                        <span class="focus-chip focus-chip-urgent" id="focus-urgent-badge" style="display: none;">加急</span>
+                        <span class="focus-chip focus-chip-abnormal" id="focus-abnormal-badge" style="display: none;">异常</span>
+                    </div>
+                    <div class="focus-sub" id="focus-sub"></div>
+                </div>
             </div>
-            <div class="focus-sub" id="focus-sub"></div>
+            <div class="focus-status" id="focus-status">—</div>
         </div>
     </div>
 
@@ -1109,6 +1326,7 @@
         let timerId = null;
         let paused = false;          // 无操作弹窗暂停轮询
         let noticeCollapsedByUser = false; // 是否折叠公告（跨刷新保留）
+        let noticeRenderedText = null;     // 上一次渲染的公告内容，内容没变就不重复触发动画
 
         // 填充卡片内容与状态类（新建与原地更新共用）
         function fillCardElement(card, order) {
@@ -1260,56 +1478,116 @@
             }
         }
 
-        // 渲染顶部"重点关注订单"：URL 带 order/id 参数时，放大展示该订单的实时状态
+        // 单号/状态文字切换时的轻微弹跳；内容没变不触发，避免每轮轮询都抖一下
+        function setFocusText(el, text) {
+            if (!el) return;
+            if (el.textContent === text) return;
+            el.textContent = text;
+            if (el.classList) {
+                el.classList.remove('focus-bump');
+                void el.offsetWidth; // 强制回流以重新触发动画
+                el.classList.add('focus-bump');
+            }
+        }
+
+        // 渲染顶部"重点关注订单"：参考设计稿的横向状态卡
         function renderFocus(orders) {
             const area = document.getElementById('focus-area');
+            const card = document.getElementById('focus-card');
             const idEl = document.getElementById('focus-id');
             const statusEl = document.getElementById('focus-status');
+            const typeEl = document.getElementById('focus-type');
+            const urgentBadgeEl = document.getElementById('focus-urgent-badge');
             const abnormalBadgeEl = document.getElementById('focus-abnormal-badge');
             const subEl = document.getElementById('focus-sub');
 
             // 未传参 → 不显示焦点框
             if (!FOCUS_ORDER_ID) {
-                area.classList.add('hidden');
+                if (area) area.classList.add('hidden');
                 return;
             }
-            area.classList.remove('hidden');
+            if (area) area.classList.remove('hidden');
 
             const order = (orders || []).find(o => String(o.id) === FOCUS_ORDER_ID);
 
-            // 清理动态状态类样式，避免上一个状态的颜色残留
-            statusEl.className = 'focus-status';
-            statusEl.style.backgroundColor = '';
-            statusEl.style.color = '';
-            if (abnormalBadgeEl) abnormalBadgeEl.style.display = 'none';
+            // 状态类挂在整张卡片上，切换时渐变色平滑过渡
+            if (card && card.classList) {
+                const state = order && STATUS_TEXT[order.status] ? order.status : 'unknown';
+                const nextClass = 'focus-card state-' + state;
+                if (card.className !== nextClass) card.className = nextClass;
+            }
 
             if (!order) {
-                idEl.textContent = '订单 ' + FOCUS_ORDER_ID + '（查找中）';
-                statusEl.textContent = 'OvO';
-                subEl.textContent = '暂时没有找到该订单，可能是尚未生成…';
+                setFocusText(idEl, FOCUS_ORDER_ID);
+                setFocusText(statusEl, '查找中');
+                if (typeEl) typeEl.style.display = 'none';
+                if (urgentBadgeEl) urgentBadgeEl.style.display = 'none';
+                if (abnormalBadgeEl) abnormalBadgeEl.style.display = 'none';
+                if (subEl) {
+                    subEl.textContent = '暂时没有找到该订单，可能是尚未生成，页面会自动刷新…';
+                    if (subEl.classList) subEl.classList.remove('is-abnormal-text');
+                }
                 return;
             }
 
-            const statusText = STATUS_TEXT[order.status] || order.status || '未知';
-            idEl.textContent = '订单 ' + FOCUS_ORDER_ID;
-            statusEl.classList.add('status-' + order.status);
-            statusEl.textContent = statusText;
+            setFocusText(idEl, String(order.id));
+            setFocusText(statusEl, STATUS_TEXT[order.status] || order.status || '未知');
 
-            // 异常订单：状态后追加红色“订单异常”徽标，并给出描述详情
+            if (typeEl) {
+                typeEl.style.display = '';
+                setFocusText(typeEl, order.type === 'delivery' ? '配送单' : '自取单');
+            }
+            if (urgentBadgeEl) {
+                urgentBadgeEl.style.display = order.is_urgent ? '' : 'none';
+            }
             if (abnormalBadgeEl) {
-                if (order.is_abnormal) {
-                    abnormalBadgeEl.style.display = 'inline-block';
-                    abnormalBadgeEl.textContent = '⚠️ 订单异常';
-                    abnormalBadgeEl.title = order.abnormal_description || DEFAULT_ABNORMAL_MSG;
-                } else {
-                    abnormalBadgeEl.style.display = 'none';
-                }
+                abnormalBadgeEl.style.display = order.is_abnormal ? '' : 'none';
             }
 
-            const parts = [order.type === 'delivery' ? '配送单' : '自取单'];
-            if (order.is_urgent) parts.push('⚡ 加急');
-            if (order.is_abnormal) parts.push('⚠️ ' + (order.abnormal_description || DEFAULT_ABNORMAL_MSG));
-            subEl.textContent = parts.join('　');
+            if (subEl) {
+                if (order.is_abnormal) {
+                    subEl.textContent = order.abnormal_description || DEFAULT_ABNORMAL_MSG;
+                } else {
+                    subEl.textContent = '';
+                }
+            }
+        }
+
+        // ============ 顶部横幅的展开/收起动画 ============
+        const BANNER_DURATION = 460;
+
+        // 展开：收起状态下内容仍有完整布局，直接按 scrollHeight 量出目标高度做过渡
+        function expandBanner(el) {
+            el.classList.remove('is-collapsed');
+            el.setAttribute('aria-hidden', 'false');
+            const target = (el.scrollHeight || 0) + 2; // +2 补上下边框
+            el.style.maxHeight = '0px';
+            void el.offsetHeight;                  // 强制回流，让过渡从 0 开始
+            el.style.maxHeight = target > 2 ? target + 'px' : 'none';
+            el.style.marginBottom = '10px';
+            clearTimeout(el._bannerTimer);
+            el._bannerTimer = setTimeout(() => {
+                if (!el.classList.contains('is-collapsed')) el.style.maxHeight = 'none';
+            }, BANNER_DURATION);
+        }
+
+        // 收起：从当前真实高度过渡到 0，同时把下边距收掉
+        function collapseBanner(el) {
+            clearTimeout(el._bannerTimer);
+            const target = el.offsetHeight || 0;
+            el.style.maxHeight = target > 0 ? target + 'px' : '0px';
+            void el.offsetHeight;
+            el.classList.add('is-collapsed');
+            el.setAttribute('aria-hidden', 'true');
+            el.style.maxHeight = '0px';
+            el.style.marginBottom = '0px';
+        }
+
+        function setBannerVisible(el, visible) {
+            if (!el || !el.classList) return;
+            const collapsed = el.classList.contains('is-collapsed');
+            if (visible && collapsed) expandBanner(el);
+            else if (!visible && !collapsed) collapseBanner(el);
         }
 
         function renderNotice(settings) {
@@ -1322,20 +1600,22 @@
                 titleEl.textContent = settings.is_open ? TITLE_OPEN : TITLE_CLOSED;
             }
 
-            // 1. 处理休息状态
-            if (!settings.is_open) {
-                restBanner.classList.remove('hidden');
-            } else {
-                restBanner.classList.add('hidden');
-            }
+            // 1. 休息状态：出现/消失都带高度过渡，下方内容跟着平滑移动
+            setBannerVisible(restBanner, !settings.is_open);
 
-            // 2. 处理异常公告
-            if (settings.notice && settings.notice.trim() !== "") {
-                noticeBanner.classList.remove('hidden');
-                document.getElementById('notice-text').textContent = settings.notice;
-                setupNoticeToggle();
+            // 2. 异常公告：先写文案再展开，保证首次展开的高度测量准确
+            const hasNotice = !!(settings.notice && settings.notice.trim() !== '');
+            if (hasNotice) {
+                if (noticeRenderedText !== settings.notice) {
+                    noticeRenderedText = settings.notice;
+                    const noticeTextEl = document.getElementById('notice-text');
+                    if (noticeTextEl) noticeTextEl.textContent = settings.notice;
+                    setBannerVisible(noticeBanner, true);
+                    setupNoticeToggle();
+                }
             } else {
-                noticeBanner.classList.add('hidden');
+                noticeRenderedText = null;
+                setBannerVisible(noticeBanner, false);
             }
         }
 
@@ -1353,7 +1633,7 @@
             banner.classList.remove('collapsible');
             banner.onclick = null;
 
-            if (banner.classList.contains('hidden')) return; // 公告未显示，跳过
+            if (banner.classList.contains('is-collapsed')) return; // 公告未显示/正在收起，跳过
 
             const isMobile = (typeof window !== 'undefined' && window.matchMedia)
                 ? window.matchMedia('(max-width: 600px)').matches
