@@ -667,14 +667,68 @@
             animation: focusBump 0.42s cubic-bezier(0.2, 0.8, 0.3, 1);
         }
 
-        /* 手机端：改为两行网格（单号+状态 / 角标+说明），避免横向溢出 */
+        /* 手机端空间不足时，异常说明单独成栏显示在焦点卡下方（桌面端隐藏，说明仍在卡片内） */
+        .focus-abnormal-panel {
+            display: none;
+            align-items: flex-start;
+            gap: 8px;
+            margin-top: 10px;
+            padding: 12px 16px;
+            border-radius: 12px;
+            background: #FFEBEE;
+            border: 1px solid #EF9A9A;
+            color: #C62828;
+            font-size: 14px;
+            font-weight: 600;
+            line-height: 1.55;
+            box-shadow: var(--card-shadow);
+            overflow: hidden;
+            transition: max-height 0.42s cubic-bezier(0.4, 0, 0.2, 1),
+                        opacity 0.3s ease,
+                        margin-top 0.42s cubic-bezier(0.4, 0, 0.2, 1),
+                        transform 0.42s cubic-bezier(0.4, 0, 0.2, 1),
+                        background-color 0.35s ease,
+                        color 0.35s ease;
+        }
+
+            .focus-abnormal-panel.is-collapsed {
+                opacity: 0;
+                transform: translateY(-4px);
+                pointer-events: none;
+            }
+
+        .focus-abnormal-icon {
+            flex: none;
+            font-size: 16px;
+            line-height: 22px;
+        }
+
+        .focus-abnormal-text {
+            flex: 1;
+            min-width: 0;
+            word-break: break-word;
+        }
+
+        @media (min-width: 601px) {
+            .focus-abnormal-panel {
+                display: none !important;
+            }
+        }
+
+        @media (max-width: 600px) {
+            .focus-abnormal-panel {
+                display: flex;
+            }
+        }
+
+        /* 手机端：两行网格（单号 + 角标说明），状态文字跨两行垂直居中 */
         @media (max-width: 600px) {
             .focus-card {
                 display: grid;
                 grid-template-columns: auto minmax(0, 1fr) auto;
                 grid-template-areas:
                     "rail id status"
-                    "rail meta meta";
+                    "rail meta status";
                 column-gap: 10px;
                 row-gap: 8px;
                 align-items: center;
@@ -720,7 +774,10 @@
 
             .focus-status {
                 grid-area: status;
-                font-size: clamp(22px, 7vw, 34px);
+                align-self: center;
+                justify-self: end;
+                font-size: clamp(26px, 8.2vw, 40px);
+                white-space: nowrap;
             }
         }
 
@@ -1128,6 +1185,12 @@
                 color: #9fb0be;
             }
 
+            body.dark .focus-abnormal-panel {
+                background: #3a1f22;
+                color: #ffb4b4;
+                border-color: #5c2a2f;
+            }
+
             /* 公告横幅：深色下改成克制的深红/深琥珀 */
             body.dark .status-rest {
                 background-color: #3a1f22;
@@ -1226,6 +1289,11 @@
                 </div>
             </div>
             <div class="focus-status" id="focus-status">—</div>
+        </div>
+        <!-- 手机端单独的异常说明栏：出现/消失带动下方内容平滑移动 -->
+        <div id="focus-abnormal-panel" class="focus-abnormal-panel is-collapsed" style="max-height: 0px;" aria-hidden="true">
+            <span class="focus-abnormal-icon">⚠️</span>
+            <div class="focus-abnormal-text" id="focus-abnormal-text"></div>
         </div>
     </div>
 
@@ -1438,6 +1506,53 @@
             } else if (emptyEl && emptyEl.remove) {
                 emptyEl.remove();
             }
+
+            // 顺序有变化时才重排（加急卡片靠前），避免每轮轮询都搬动 DOM
+            syncCardOrder(container, data);
+        }
+
+        // 把池子里的卡片按 data 的先后顺序重排；顺序一致时什么都不做
+        function syncCardOrder(container, data) {
+            const cards = [];
+            const exiting = [];
+            for (let i = 0; i < container.children.length; i++) {
+                const el = container.children[i];
+                const id = el.getAttribute ? el.getAttribute('data-id') : null;
+                if (id == null) continue;
+                if (el.classList && el.classList.contains('card-exit')) exiting.push(el);
+                else cards.push(el);
+            }
+
+            const byId = new Map(cards.map(el => [el.getAttribute('data-id'), el]));
+            const expected = [];
+            for (const order of data) {
+                const el = byId.get(String(order.id));
+                if (el) expected.push(el);
+            }
+            if (expected.length !== cards.length || expected.length === 0) return;
+
+            let changed = false;
+            for (let i = 0; i < expected.length; i++) {
+                if (cards[i] !== expected[i]) { changed = true; break; }
+            }
+            if (!changed) return;
+
+            // 有正在退场的卡片会干扰排序，直接移除后按新顺序重新挂载
+            exiting.forEach(el => { if (el.remove) el.remove(); });
+            expected.forEach(el => container.appendChild(el));
+        }
+
+        // 池内排序：加急优先；同为加急按创建时间先后；最后用单号做稳定兜底
+        function sortPoolOrders(list) {
+            return list.slice().sort((a, b) => {
+                const ua = a.is_urgent ? 0 : 1;
+                const ub = b.is_urgent ? 0 : 1;
+                if (ua !== ub) return ua - ub;
+                const ta = String(a.created_at || '');
+                const tb = String(b.created_at || '');
+                if (ta !== tb) return ta < tb ? -1 : 1;
+                return String(a.id).localeCompare(String(b.id), 'zh-CN', { numeric: true });
+            });
         }
 
         function renderPools(orders) {
@@ -1445,9 +1560,9 @@
             const pool2 = document.getElementById('pool2');
             const pool3 = document.getElementById('pool3');
 
-            const waitingOrders = orders.filter(o => o.status === 'waiting');
-            const pickupOrders = orders.filter(o => o.status === 'ready_pickup');
-            const deliveryOrders = orders.filter(o => o.status === 'pending_delivery' || o.status === 'delivered');
+            const waitingOrders = sortPoolOrders(orders.filter(o => o.status === 'waiting'));
+            const pickupOrders = sortPoolOrders(orders.filter(o => o.status === 'ready_pickup'));
+            const deliveryOrders = sortPoolOrders(orders.filter(o => o.status === 'pending_delivery' || o.status === 'delivered'));
 
             syncPool(pool1, waitingOrders, '暂无排队订单');
             syncPool(pool2, pickupOrders, '暂无待取订单');
@@ -1478,6 +1593,12 @@
             }
         }
 
+        // 是否手机端（焦点卡空间不足时，异常说明会移到下方独立栏目）
+        function isMobileViewport() {
+            if (typeof window === 'undefined' || !window.matchMedia) return false;
+            return window.matchMedia('(max-width: 600px)').matches;
+        }
+
         // 单号/状态文字切换时的轻微弹跳；内容没变不触发，避免每轮轮询都抖一下
         function setFocusText(el, text) {
             if (!el) return;
@@ -1500,10 +1621,13 @@
             const urgentBadgeEl = document.getElementById('focus-urgent-badge');
             const abnormalBadgeEl = document.getElementById('focus-abnormal-badge');
             const subEl = document.getElementById('focus-sub');
+            const panelEl = document.getElementById('focus-abnormal-panel');
+            const panelTextEl = document.getElementById('focus-abnormal-text');
 
             // 未传参 → 不显示焦点框
             if (!FOCUS_ORDER_ID) {
                 if (area) area.classList.add('hidden');
+                setBoxVisible(panelEl, false, 'marginTop', '10px');
                 return;
             }
             if (area) area.classList.remove('hidden');
@@ -1527,6 +1651,7 @@
                     subEl.textContent = '暂时没有找到该订单，可能是尚未生成，页面会自动刷新…';
                     if (subEl.classList) subEl.classList.remove('is-abnormal-text');
                 }
+                setBoxVisible(panelEl, false, 'marginTop', '10px');
                 return;
             }
 
@@ -1544,50 +1669,61 @@
                 abnormalBadgeEl.style.display = order.is_abnormal ? '' : 'none';
             }
 
+            // 异常说明：手机端空间不足，说明文字移到下方独立栏目；桌面端仍显示在卡片内
+            const mobile = isMobileViewport();
+            const abnormalText = order.is_abnormal
+                ? (order.abnormal_description || DEFAULT_ABNORMAL_MSG)
+                : '';
+
             if (subEl) {
-                if (order.is_abnormal) {
-                    subEl.textContent = order.abnormal_description || DEFAULT_ABNORMAL_MSG;
-                } else {
-                    subEl.textContent = '';
+                subEl.textContent = (!mobile && abnormalText) ? abnormalText : '';
+            }
+
+            if (panelEl) {
+                if (panelTextEl && panelTextEl.textContent !== abnormalText) {
+                    panelTextEl.textContent = abnormalText;
                 }
+                setBoxVisible(panelEl, mobile && !!abnormalText, 'marginTop', '10px');
             }
         }
 
-        // ============ 顶部横幅的展开/收起动画 ============
+        // ============ 可折叠区块（横幅 / 异常说明栏）的展开与收起动画 ============
         const BANNER_DURATION = 460;
 
         // 展开：收起状态下内容仍有完整布局，直接按 scrollHeight 量出目标高度做过渡
-        function expandBanner(el) {
+        function expandBox(el, marginProp, marginValue) {
             el.classList.remove('is-collapsed');
             el.setAttribute('aria-hidden', 'false');
             const target = (el.scrollHeight || 0) + 2; // +2 补上下边框
             el.style.maxHeight = '0px';
             void el.offsetHeight;                  // 强制回流，让过渡从 0 开始
             el.style.maxHeight = target > 2 ? target + 'px' : 'none';
-            el.style.marginBottom = '10px';
-            clearTimeout(el._bannerTimer);
-            el._bannerTimer = setTimeout(() => {
+            el.style[marginProp] = marginValue;
+            clearTimeout(el._boxTimer);
+            el._boxTimer = setTimeout(() => {
                 if (!el.classList.contains('is-collapsed')) el.style.maxHeight = 'none';
             }, BANNER_DURATION);
         }
 
-        // 收起：从当前真实高度过渡到 0，同时把下边距收掉
-        function collapseBanner(el) {
-            clearTimeout(el._bannerTimer);
+        // 收起：从当前真实高度过渡到 0，同时把外边距收掉
+        function collapseBox(el, marginProp) {
+            clearTimeout(el._boxTimer);
             const target = el.offsetHeight || 0;
             el.style.maxHeight = target > 0 ? target + 'px' : '0px';
             void el.offsetHeight;
             el.classList.add('is-collapsed');
             el.setAttribute('aria-hidden', 'true');
             el.style.maxHeight = '0px';
-            el.style.marginBottom = '0px';
+            el.style[marginProp] = '0px';
         }
 
-        function setBannerVisible(el, visible) {
+        function setBoxVisible(el, visible, marginProp, marginValue) {
             if (!el || !el.classList) return;
+            const prop = marginProp || 'marginBottom';
+            const value = marginValue || '10px';
             const collapsed = el.classList.contains('is-collapsed');
-            if (visible && collapsed) expandBanner(el);
-            else if (!visible && !collapsed) collapseBanner(el);
+            if (visible && collapsed) expandBox(el, prop, value);
+            else if (!visible && !collapsed) collapseBox(el, prop);
         }
 
         function renderNotice(settings) {
@@ -1601,7 +1737,7 @@
             }
 
             // 1. 休息状态：出现/消失都带高度过渡，下方内容跟着平滑移动
-            setBannerVisible(restBanner, !settings.is_open);
+            setBoxVisible(restBanner, !settings.is_open);
 
             // 2. 异常公告：先写文案再展开，保证首次展开的高度测量准确
             const hasNotice = !!(settings.notice && settings.notice.trim() !== '');
@@ -1610,12 +1746,12 @@
                     noticeRenderedText = settings.notice;
                     const noticeTextEl = document.getElementById('notice-text');
                     if (noticeTextEl) noticeTextEl.textContent = settings.notice;
-                    setBannerVisible(noticeBanner, true);
+                    setBoxVisible(noticeBanner, true);
                     setupNoticeToggle();
                 }
             } else {
                 noticeRenderedText = null;
-                setBannerVisible(noticeBanner, false);
+                setBoxVisible(noticeBanner, false);
             }
         }
 
@@ -2026,6 +2162,14 @@
         }
 
         initTheme();
+
+        // 视口宽度变化时重渲染焦点卡：手机端异常说明在独立栏目，桌面端在卡片内
+        try {
+            const mqLayout = window.matchMedia('(max-width: 600px)');
+            const onLayoutChange = () => { renderFocus(latestOrders); };
+            if (mqLayout && mqLayout.addEventListener) mqLayout.addEventListener('change', onLayoutChange);
+            else if (mqLayout && mqLayout.addListener) mqLayout.addListener(onLayoutChange);
+        } catch (e) { }
 
         // 首屏先渲染空态，随后由 tick 填充真实数据
         renderPools([]);
