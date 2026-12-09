@@ -7,7 +7,7 @@
  * 接口约定与原 Express 版本保持完全一致，控制台程序无需改动调用方式。
  */
 
-const VALID_STATUSES = ['waiting', 'pending_delivery', 'ready_pickup', 'delivered'];
+const VALID_STATUSES = ['waiting', 'printing', 'pending_delivery', 'ready_pickup', 'delivered'];
 
 // 标记异常但未提供 description 时的默认提示
 const DEFAULT_ABNORMAL_MSG = '订单出现异常，请联系店主。';

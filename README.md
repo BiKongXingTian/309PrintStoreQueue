@@ -1,6 +1,6 @@
 # PrintQueue · 打印店订单状态看板
 
-> 面向小型打印店的实时订单状态看板：顾客扫码打开网页即可查看「排队中 / 待取件 / 配送」三个阶段的订单进度，店主通过管理密钥或桌面控制台增删改订单。
+> 面向小型打印店的实时订单状态看板：顾客扫码打开网页即可查看「排队中 / 打印中 / 待取件 / 配送」的订单进度，店主通过管理密钥或桌面控制台增删改订单。
 
 A lightweight, real-time order status board for small print shops — built on **Cloudflare Workers + D1**, with a zero-build vanilla JS frontend.
 
@@ -154,7 +154,7 @@ curl -X POST "$BASE/orders" \
   -H "X-Admin-Key: $KEY" -H "Content-Type: application/json" \
   -d '{"id":"101","type":"pickup","is_urgent":true}'
 
-# 更新状态：waiting | pending_delivery | ready_pickup | delivered
+# 更新状态：waiting | printing | pending_delivery | ready_pickup | delivered
 curl -X PUT "$BASE/orders/101/status" \
   -H "X-Admin-Key: $KEY" -H "Content-Type: application/json" \
   -d '{"status":"ready_pickup"}'
@@ -201,7 +201,7 @@ curl -X PUT "$BASE/settings" \
 CREATE TABLE orders (
   id                   TEXT PRIMARY KEY,          -- 3~4 位数字订单号
   type                 TEXT NOT NULL,             -- pickup | delivery
-  status               TEXT NOT NULL,             -- waiting | pending_delivery | ready_pickup | delivered
+  status               TEXT NOT NULL,             -- waiting | printing | pending_delivery | ready_pickup | delivered
   is_urgent            INTEGER NOT NULL DEFAULT 0,
   is_abnormal          INTEGER NOT NULL DEFAULT 0,
   abnormal_description TEXT NOT NULL DEFAULT '',
@@ -219,6 +219,7 @@ CREATE TABLE settings (
 | 状态 | 含义 | 分栏 |
 | --- | --- | --- |
 | `waiting` | 排队中 | 排队中订单 |
+| `printing` | 打印中 | 排队中订单（排在排队订单之前） |
 | `ready_pickup` | 待取件 | 等待到店自取 |
 | `pending_delivery` | 待配送 | 配送订单 |
 | `delivered` | 已送出 | 配送订单 |

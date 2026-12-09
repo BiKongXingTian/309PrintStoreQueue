@@ -16,6 +16,7 @@
             --pool-a: #FFFFFF;
             --pool-b: #EEF4F1;
             --color-waiting: #FFF59D;
+            --color-printing: #FFCC80;
             --color-pending: #BBDEFB;
             --color-ready: #C8E6C9;
             --color-urgent: #F8BBD0;
@@ -427,6 +428,11 @@
             color: var(--text-dark);
         }
 
+        .status-printing {
+            background-color: var(--color-printing);
+            color: var(--text-dark);
+        }
+
         .status-pending_delivery {
             background-color: var(--color-pending);
             color: var(--text-dark);
@@ -550,6 +556,7 @@
 
             /* 订单状态 → 卡片渐变色 */
             .focus-card.state-waiting { --focus-a: #FFF9D9; --focus-b: #FFEDA6; }
+            .focus-card.state-printing { --focus-a: #FFF3E0; --focus-b: var(--color-printing); }
             .focus-card.state-pending_delivery { --focus-a: #E3F0FC; --focus-b: #C4E0F9; }
             .focus-card.state-ready_pickup,
             .focus-card.state-delivered { --focus-a: #E6F2E8; --focus-b: #C3E5CB; }
@@ -793,9 +800,10 @@
         /* 页脚小字 */
         .footer {
             display: flex;
+            flex-direction: column;
             align-items: center;
             justify-content: center;
-            gap: 8px;
+            gap: 5px;
             color: #95A5A6;
             font-size: 12px;
             margin: 30px auto 10px auto;
@@ -1078,6 +1086,7 @@
             --card-shadow: 0 4px 10px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.45);
             /* 状态卡片：低亮度但明度/饱和度适度提高，颜色之间可区分又不刺眼 */
             --color-waiting: #6e5f1f;
+            --color-printing: #a85a14;
             --color-pending: #2c5c86;
             --color-ready: #2f6448;
             --color-urgent: #8a3a5e;
@@ -1144,20 +1153,26 @@
                 box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.35);
             }
 
+            /* 深色下焦点卡右侧渐变终点直接取卡片状态色，保证与订单卡片颜色一致；左侧仍由深底过渡 */
             body.dark .focus-card.state-waiting {
-                --focus-a: #322d18;
-                --focus-b: #453d1e;
+                --focus-a: #2b2613;
+                --focus-b: var(--color-waiting);
+            }
+
+            body.dark .focus-card.state-printing {
+                --focus-a: #3a2715;
+                --focus-b: var(--color-printing);
             }
 
             body.dark .focus-card.state-pending_delivery {
-                --focus-a: #1d2c39;
-                --focus-b: #233c52;
+                --focus-a: #1e3142;
+                --focus-b: var(--color-pending);
             }
 
             body.dark .focus-card.state-ready_pickup,
             body.dark .focus-card.state-delivered {
-                --focus-a: #1e3027;
-                --focus-b: #263f31;
+                --focus-a: #20352a;
+                --focus-b: var(--color-ready);
             }
 
             body.dark .focus-card.state-unknown {
@@ -1350,6 +1365,7 @@
     <!-- 页脚提示 + 深色模式手动切换 -->
     <footer class="footer">
         <span>本网页仅用于查看营业状态，不进行下单或支付。</span>
+        <span class="footer-copyright">Copyright © 2026 BiKongXingTian</span>
         <button id="theme-toggle" class="theme-toggle" type="button" aria-label="切换深色/浅色模式" title="切换深色/浅色模式">🌙</button>
     </footer>
 
@@ -1387,6 +1403,7 @@
         // 状态文本映射
         const STATUS_TEXT = {
             'waiting': '排队中',
+            'printing': '打印中',
             'pending_delivery': '待配送',
             'ready_pickup': '待取件',
             'delivered': '已送出'
@@ -1557,9 +1574,13 @@
             expected.forEach(el => container.appendChild(el));
         }
 
-        // 池内排序：加急优先；同为加急按创建时间先后；最后用单号做稳定兜底
+        // 池内排序：打印中优先于排队中；同状态内加急优先，再按创建时间先后，最后用单号做稳定兜底
+        const STATUS_RANK = { printing: 0, waiting: 1 };
         function sortPoolOrders(list) {
             return list.slice().sort((a, b) => {
+                const ra = STATUS_RANK[a.status] !== undefined ? STATUS_RANK[a.status] : 2;
+                const rb = STATUS_RANK[b.status] !== undefined ? STATUS_RANK[b.status] : 2;
+                if (ra !== rb) return ra - rb;
                 const ua = a.is_urgent ? 0 : 1;
                 const ub = b.is_urgent ? 0 : 1;
                 if (ua !== ub) return ua - ub;
@@ -1575,19 +1596,20 @@
             const pool2 = document.getElementById('pool2');
             const pool3 = document.getElementById('pool3');
 
-            const waitingOrders = sortPoolOrders(orders.filter(o => o.status === 'waiting'));
+            // 排队池包含“打印中”和“排队中”两种状态，打印中的卡片排在前面
+            const queueOrders = sortPoolOrders(orders.filter(o => o.status === 'waiting' || o.status === 'printing'));
             const pickupOrders = sortPoolOrders(orders.filter(o => o.status === 'ready_pickup'));
             const deliveryOrders = sortPoolOrders(orders.filter(o => o.status === 'pending_delivery' || o.status === 'delivered'));
 
-            syncPool(pool1, waitingOrders, '暂无排队订单');
+            syncPool(pool1, queueOrders, '暂无排队订单');
             syncPool(pool2, pickupOrders, '暂无待取订单');
             syncPool(pool3, deliveryOrders, '暂无配送订单');
 
             // 更新计数和排队提示
-            document.getElementById('count-pool1').textContent = waitingOrders.length;
+            document.getElementById('count-pool1').textContent = queueOrders.length;
             document.getElementById('count-pool2').textContent = pickupOrders.length;
             document.getElementById('count-pool3').textContent = deliveryOrders.length;
-            document.getElementById('queue-count').textContent = waitingOrders.length;
+            document.getElementById('queue-count').textContent = queueOrders.length;
 
             // 店铺休息且有待取订单时，在待取池显示自助取件提示（没卡片就不显示）
             const pickupNote = document.getElementById('pickup-rest-note');
@@ -1598,7 +1620,7 @@
 
             // 手机端：空的池子降低高度（CSS 仅在 ≤600px 生效）
             const poolShrink = [
-                [pool1, waitingOrders.length],
+                [pool1, queueOrders.length],
                 [pool2, pickupOrders.length],
                 [pool3, deliveryOrders.length]
             ];
